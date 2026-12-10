@@ -1,0 +1,2973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RupeeFlow Pro — Next-Month Spend &amp; Cash-Flow Optimizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom inline repayment modal without browser alert/confirm/prompt */
+    #repay-modal-backdrop.hidden { display: none; }
+    #share-modal-backdrop.hidden { display: none; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen pb-16 antialiased">
+
+  <!-- Toast Banner (Non-blocking feedback) -->
+  <div id="toast-box" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Share Summary Modal (Fallback / Copy / TXT Download) -->
+  <div id="share-modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold text-white">Cash-Flow Summary</h3>
+          <p class="text-xs text-slate-400">Share directly, copy text, or save as a `.txt` summary.</p>
+        </div>
+        <button type="button" id="share-modal-close" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">Close</button>
+      </div>
+      <textarea id="share-summary-textarea" rows="12" readonly class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 num leading-relaxed focus:outline-none focus:border-emerald-500"></textarea>
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+        <button type="button" id="btn-share-native-again" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer">
+          Share via Device Sheet
+        </button>
+        <button type="button" id="btn-copy-summary" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-300 border border-slate-700 cursor-pointer">
+          Copy Summary
+        </button>
+        <button type="button" id="btn-download-summary-txt" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-700 cursor-pointer">
+          Download .TXT
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Repayment Modal (Replaces prompt/confirm/alert) -->
+  <div id="repay-modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="repay-modal-title" class="text-base font-bold text-white">Record Repayment</h3>
+        <button type="button" id="repay-modal-close" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">Close</button>
+      </div>
+      <p id="repay-modal-desc" class="text-xs text-slate-400"></p>
+      <div class="space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Repayment Amount (₹)</label>
+          <input id="repay-modal-amount" type="number" min="1" step="1" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white num focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Credit Into Account</label>
+          <select id="repay-modal-account" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-emerald-500"></select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" id="repay-modal-cancel" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">Cancel</button>
+        <button type="button" id="repay-modal-confirm" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">Confirm Credit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP HEADER & PERSISTENCE BAR -->
+  <header class="sticky top-0 z-30 bg-slate-950/90 backdrop-blur-md border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-slate-950 font-extrabold text-lg shrink-0">
+          ₹
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">RupeeFlow Pro</h1>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              Next-Month Spend Optimizer
+            </span>
+            <span id="storage-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              Saved to browser storage
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">
+            Next-Month Salary Allocation, Emergency &amp; Opportunity Funds, Loose Spend Tolerance, EMIs, Cards &amp; SIPs •
+            <span class="text-slate-300">Last Saved: <strong id="last-saved-label" class="num">Just now</strong></span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Persistence Action Buttons -->
+      <div class="flex flex-col items-start lg:items-end gap-2">
+        <button type="button" id="btn-toggle-data-actions" aria-expanded="false" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5">
+          <span>Data &amp; Export Options</span>
+          <span id="data-actions-chevron" class="text-[10px] text-slate-400">▾</span>
+        </button>
+        <div id="data-actions-panel" class="hidden flex-wrap items-center justify-start lg:justify-end gap-2">
+          <button type="button" id="btn-load-demo" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer">
+            Load Demo Data
+          </button>
+          <button type="button" id="btn-clear-all" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold transition cursor-pointer">
+            Clear All
+          </button>
+          <button type="button" id="btn-share-summary" class="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold transition cursor-pointer">
+            Share Summary
+          </button>
+          <button type="button" id="btn-export-json" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold transition cursor-pointer">
+            Export JSON
+          </button>
+          <button type="button" id="btn-export-excel" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer">
+            Export Excel
+          </button>
+          <button type="button" id="btn-import-json" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold transition cursor-pointer">
+            Import JSON
+          </button>
+          <input id="import-file-input" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
+
+    <!-- SECTION 1: NEXT-MONTH SALARY & INCOME PLANNER (AT THE BEGINNING) -->
+    <section aria-label="Next-Month Salary and Income Planner" class="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/30 border border-emerald-500/30 rounded-2xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">Step 1 • Foundation</span>
+            <h2 class="text-lg font-bold text-white">1. Next-Month Salary &amp; Expected Inflow</h2>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">
+            Set your expected next-month salary, bonus/side inflow, and salary credit day to anchor all fund targets and loose expense limits.
+          </p>
+        </div>
+        <button type="button" id="toggle-form-salary" data-target-form="form-salary" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          + Edit / Add Salary
+        </button>
+      </div>
+
+      <!-- Current Salary Summary Pills -->
+      <div id="salary-summary-strip" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+          <span class="text-xs text-slate-400 block">Expected Base Salary</span>
+          <strong id="sal-display-base" class="text-lg font-extrabold text-emerald-300 num">₹0</strong>
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+          <span class="text-xs text-slate-400 block">Other Expected Inflow</span>
+          <strong id="sal-display-other" class="text-lg font-extrabold text-sky-300 num">₹0</strong>
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+          <span class="text-xs text-slate-400 block">Total Next-Month Inflow &amp; Credit Day</span>
+          <strong id="sal-display-total" class="text-lg font-extrabold text-white num">₹0 (Day 1)</strong>
+        </div>
+      </div>
+
+      <form id="form-salary" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end text-sm bg-slate-950/80 border border-slate-800 p-4 rounded-2xl">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Next-Month Salary (₹)</label>
+          <input id="sal-input-base" type="number" min="0" step="100" required placeholder="135000" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white num focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Other Monthly Inflow (₹)</label>
+          <input id="sal-input-other" type="number" min="0" step="100" placeholder="10000" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white num focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Salary Credit Day (1–31)</label>
+          <input id="sal-input-day" type="number" min="1" max="31" value="1" required class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white num focus:outline-none focus:border-emerald-500" />
+        </div>
+        <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          Save Salary Plan
+        </button>
+      </form>
+    </section>
+
+    <!-- TOP 4 KPI SUMMARY CARDS -->
+    <section aria-label="Key Cash-Flow Metrics" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- 1. Liquid Cash in Hand -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-400">
+          <span>Liquid Cash in Hand</span>
+          <span class="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[11px]">Bank + Cash</span>
+        </div>
+        <div id="kpi-liquid-cash" class="text-2xl font-extrabold text-white num mt-2">₹0</div>
+        <p id="kpi-liquid-sub" class="text-xs text-slate-400 mt-1">0 accounts active</p>
+      </div>
+
+      <!-- 2. Next-Month Expected Inflow -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-400">
+          <span>Next-Month Inflow</span>
+          <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-[11px]">Salary + Extra</span>
+        </div>
+        <div id="kpi-monthly-inflow" class="text-2xl font-extrabold text-emerald-400 num mt-2">₹0</div>
+        <p id="kpi-inflow-sub" class="text-xs text-slate-400 mt-1">Salary + extra monthly inflows</p>
+      </div>
+
+      <!-- 3. Next-Month Fixed & Fund Outflows -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-400">
+          <span>Next-Month Commitments</span>
+          <span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 text-[11px]">EMIs+CC+SIP+Funds</span>
+        </div>
+        <div id="kpi-commitments" class="text-2xl font-extrabold text-rose-400 num mt-2">₹0</div>
+        <p id="kpi-commitments-sub" class="text-xs text-slate-400 mt-1">Bills, EMIs, SIPs &amp; fund additions</p>
+      </div>
+
+      <!-- 4. Max Loose Expenses (Hard Ceiling) -->
+      <div class="bg-gradient-to-br from-emerald-950/90 to-slate-900 border border-emerald-500/40 rounded-2xl p-4 sm:p-5">
+        <div class="flex items-center justify-between text-xs font-semibold text-emerald-300">
+          <span>Max Loose Expenses</span>
+          <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-200 text-[11px]">Hard Ceiling</span>
+        </div>
+        <div id="kpi-safe-to-spend" class="text-2xl font-extrabold text-white num mt-2">₹0</div>
+        <p id="kpi-locked-receivables-sub" class="text-xs text-amber-300/90 mt-1">Locked Receivables (Lent): ₹0</p>
+      </div>
+    </section>
+
+    <!-- MAXIMUM LOOSE EXPENSES & INTERACTIVE TOLERANCE BAR -->
+    <section aria-label="Next-Month Loose Expense Budget and Tolerance Bar" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-lg font-bold text-white">Next-Month Loose Expenses &amp; Tolerance Bar</h2>
+            <span id="tol-stance-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              Balanced (50%)
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">
+            Slide the tolerance bar to choose your current spending stance for next month. Anything unspent below the hard ceiling boosts your Emergency &amp; Opportunity funds faster.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs">
+          <div class="bg-slate-950 border border-slate-800 px-3.5 py-2 rounded-xl">
+            <span class="text-slate-400 block">Your Chosen Loose Cap</span>
+            <strong id="tol-allowed-amount" class="text-base font-extrabold text-emerald-300 num">₹0</strong>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 px-3.5 py-2 rounded-xl">
+            <span class="text-slate-400 block">Hard Maximum Ceiling</span>
+            <strong id="tol-max-amount" class="text-base font-extrabold text-white num">₹0</strong>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 px-3.5 py-2 rounded-xl">
+            <span class="text-slate-400 block">Extra Buffer Retained</span>
+            <strong id="tol-retained-amount" class="text-base font-extrabold text-sky-300 num">₹0</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Tolerance Slider -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between text-xs font-semibold">
+          <span class="text-emerald-300">0% Strict Saver</span>
+          <span class="text-sky-300">50% Balanced</span>
+          <span class="text-amber-300">75% Comfort</span>
+          <span class="text-rose-300">100% Max Stretch</span>
+        </div>
+        <input id="loose-tolerance-slider" type="range" min="0" max="100" step="5" value="50" class="w-full accent-emerald-500 cursor-pointer h-2.5 bg-slate-800 rounded-lg" />
+
+        <!-- Color-coded Gauge comparing Logged Loose Spend vs Chosen Cap vs Hard Ceiling -->
+        <div class="space-y-1.5 pt-1">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-slate-300">
+              Logged Loose Expenses: <strong id="tol-logged-spend" class="text-white num">₹0</strong>
+            </span>
+            <span id="tol-status-text" class="font-semibold text-emerald-300 num">Within your tolerance cap</span>
+          </div>
+          <div class="relative w-full h-4 rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+            <div id="tol-logged-bar" class="h-full bg-emerald-500 transition-all duration-200" style="width: 0%;"></div>
+            <div id="tol-cap-marker" class="absolute top-0 bottom-0 w-0.5 bg-amber-300 shadow" style="left: 50%;" title="Your chosen tolerance cap"></div>
+          </div>
+          <div class="flex justify-between text-[11px] text-slate-500 num">
+            <span>₹0</span>
+            <span id="tol-marker-label" class="text-amber-300">Tolerance Cap: ₹0 (50%)</span>
+            <span id="tol-ceiling-label">Max Loose Limit: ₹0 (100%)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EMERGENCY FUND & OPPORTUNITY FUND PLANNER -->
+    <section aria-label="Emergency Fund and Opportunity Fund Planner" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">Emergency Fund &amp; Opportunity Fund Planner</h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Set initial fund balances, inspect suggested Minimum &amp; Maximum monthly contributions based on your next-month surplus, and see exact months to reach each target.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="toggle-form-fund-settings" data-target-form="form-fund-settings" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-semibold text-xs transition cursor-pointer">
+            + Edit Fund Targets &amp; Rates
+          </button>
+          <button type="button" id="toggle-form-fund-contribute" data-target-form="form-fund-contribute" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs transition cursor-pointer">
+            + Contribute to Fund
+          </button>
+        </div>
+      </div>
+
+      <!-- Hidden Form A: Configure Initial Balances, Targets & Monthly Contributions -->
+      <form id="form-fund-settings" class="hidden bg-slate-950/80 border border-slate-800 p-4 rounded-2xl grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end text-sm">
+        <div>
+          <label class="block text-xs font-medium text-amber-300 mb-1">Emergency Fund Initial Balance (₹)</label>
+          <input id="ef-init-bal" type="number" min="0" step="500" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-amber-300 mb-1">Emergency Target Months (3–12)</label>
+          <input id="ef-target-months" type="number" min="1" max="24" step="1" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-amber-300 mb-1">Emergency Monthly Addition (₹)</label>
+          <input id="ef-monthly-contrib" type="number" min="0" step="500" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-cyan-300 mb-1">Opportunity Fund Initial Balance (₹)</label>
+          <input id="of-init-bal" type="number" min="0" step="500" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-cyan-300 mb-1">Opportunity Target Corpus (₹)</label>
+          <input id="of-target-corpus" type="number" min="1000" step="1000" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-cyan-300 mb-1">Opportunity Monthly Addition (₹)</label>
+          <input id="of-monthly-contrib" type="number" min="0" step="500" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div class="sm:col-span-2 lg:col-span-3 flex justify-end pt-1">
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+            Save Fund Plan
+          </button>
+        </div>
+      </form>
+
+      <!-- Hidden Form B: Quick Provision to Add Money Directly to Emergency or Opportunity Fund -->
+      <form id="form-fund-contribute" class="hidden bg-slate-950/80 border border-slate-800 p-4 rounded-2xl grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end text-sm">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Destination Fund</label>
+          <select id="fc-fund-type" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white">
+            <option value="emergency">Emergency Fund</option>
+            <option value="opportunity">Opportunity Fund</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Contribution Amount (₹)</label>
+          <input id="fc-amount" type="number" min="1" step="100" required placeholder="10000" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Deduct From Account (Optional)</label>
+          <select id="fc-account" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white"></select>
+        </div>
+        <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          Add to Fund Now
+        </button>
+      </form>
+
+      <!-- Two-Column Cards for Emergency Fund & Opportunity Fund -->
+      <div id="funds-cards-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- VISUALIZATIONS: 5-TIER HAND-CASH OPTIMIZATION + DAYS 1-31 TRAJECTORY CHART -->
+    <section aria-label="Cash-Flow Visualizations" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">Optimized Cash-in-Hand Allocation &amp; Daily Trajectory</h2>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Shows the best way to park your <strong id="opt-header-liquid" class="text-slate-200 num">₹0</strong> liquid cash across 5 tiers and tracks Cash in Hand across Days 1–31.
+          </p>
+        </div>
+        <div id="opt-lent-callout" class="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+          Locked Receivables (Lent to Friends): <strong id="opt-lent-amount" class="num">₹0</strong> (excluded from spendable cash)
+        </div>
+      </div>
+
+      <!-- 5-Tier Stacked Horizontal Bar -->
+      <div class="space-y-2">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span>5-Tier Cash Optimization Distribution</span>
+          <span id="opt-bar-summary" class="num text-slate-300">100% mapped</span>
+        </div>
+        <div id="opt-stacked-bar" class="w-full h-5 rounded-full bg-slate-800 overflow-hidden flex">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- 5 Tier Cards Grid -->
+      <div id="opt-tiers-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <!-- Rendered by JS -->
+      </div>
+
+      <!-- Daily Cash-in-Hand Trajectory SVG Chart (Days 1-31 on X, Cash in Hand ₹ on Y) -->
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-white">Daily Cash-in-Hand Trajectory (Days 1–31 vs. Cash in Hand ₹)</h3>
+            <p class="text-xs text-slate-400">Hover or tap any day (1–31) to inspect projected Cash in Hand and scheduled events.</p>
+          </div>
+          <div id="trajectory-tooltip-readout" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-emerald-300 num">
+            Hover a day on the chart
+          </div>
+        </div>
+
+        <div class="w-full overflow-x-auto">
+          <svg id="cash-trajectory-svg" viewBox="0 0 920 270" class="w-full min-w-[640px] h-64 select-none" role="img" aria-label="Daily Cash in Hand Line Chart">
+            <!-- Drawn dynamically via JS -->
+          </svg>
+        </div>
+
+        <div id="trajectory-stats-row" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80 text-xs text-slate-400">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: BANK ACCOUNTS & CASH IN HAND -->
+    <section aria-label="Bank Accounts and Cash in Hand" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">2. Bank Accounts &amp; Cash in Hand</h2>
+          <p class="text-xs text-slate-400">Select from grouped Indian banks or Physical Cash in Hand / Wallet. Edit balances inline or remove accounts.</p>
+        </div>
+        <button type="button" id="toggle-form-account" data-target-form="form-account" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          + Add Account
+        </button>
+      </div>
+
+      <form id="form-account" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end text-sm bg-slate-950/70 border border-slate-800 p-4 rounded-2xl">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Bank Name</label>
+          <select id="acc-bank" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-sky-500"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Account Label</label>
+          <input id="acc-label" type="text" required placeholder="e.g., Salary A/c, UPI Wallet" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Current Balance (₹)</label>
+          <input id="acc-balance" type="number" min="0" step="1" required placeholder="50000" class="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white num focus:outline-none focus:border-sky-500" />
+        </div>
+        <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          Save Account
+        </button>
+      </form>
+
+      <div id="accounts-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- SECTION 3 & SECTION 4: CREDIT CARDS (CASCADING) + MULTIPLE EMIs -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+      <!-- Section 3: Credit Cards -->
+      <section aria-label="Credit Cards" class="xl:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-white">3. Credit Cards (Bank &rarr; Card Variant &rarr; Network)</h2>
+            <p class="text-xs text-slate-400">Track billing day, payment due day, billed due, unbilled spend, and pay bills directly from liquid cash.</p>
+          </div>
+          <button type="button" id="toggle-form-card" data-target-form="form-card" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+            + Add Card
+          </button>
+        </div>
+
+        <form id="form-card" class="hidden bg-slate-950/70 border border-slate-800 p-4 rounded-2xl space-y-3 text-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Issuing Bank</label>
+              <select id="cc-bank" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-indigo-500"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Card Variant</label>
+              <select id="cc-variant" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-indigo-500"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Network</label>
+              <select id="cc-network" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-indigo-500">
+                <option value="RuPay [UPI-Ready]">RuPay [UPI-Ready]</option>
+                <option value="Visa">Visa</option>
+                <option value="Mastercard">Mastercard</option>
+                <option value="American Express">American Express</option>
+                <option value="Diners Club">Diners Club</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="cc-custom-row" class="hidden">
+            <label class="block text-xs font-medium text-slate-300 mb-1">Custom Card Name</label>
+            <input id="cc-custom-variant" type="text" placeholder="Enter custom card name" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Billing Day</label>
+              <input id="cc-bill-day" type="number" min="1" max="31" value="15" required class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Due Day</label>
+              <input id="cc-due-day" type="number" min="1" max="31" value="4" required class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Billed Due (₹)</label>
+              <input id="cc-billed" type="number" min="0" value="0" required class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Unbilled (₹)</label>
+              <input id="cc-unbilled" type="number" min="0" value="0" required class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Limit (₹)</label>
+              <input id="cc-limit" type="number" min="1000" value="200000" required class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+              Save Card
+            </button>
+          </div>
+        </form>
+
+        <!-- Hidden Form: Add Credit Card EMI (Adds to Next Month's Card Bill) -->
+        <form id="form-cc-emi" class="hidden bg-slate-950/90 border border-indigo-500/40 p-4 rounded-2xl space-y-3 text-sm">
+          <div class="flex items-center justify-between">
+            <h3 id="cc-emi-form-title" class="text-xs font-bold uppercase tracking-wider text-indigo-300">Add EMI on Credit Card</h3>
+            <button type="button" id="cc-emi-form-cancel" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">Cancel</button>
+          </div>
+          <input type="hidden" id="cc-emi-card-id" />
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">EMI Purchase / Item Name</label>
+              <input id="cc-emi-title" type="text" required placeholder="e.g., iPhone 16 No-Cost EMI" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Monthly EMI Amount (₹)</label>
+              <input id="cc-emi-amount" type="number" min="1" step="1" required placeholder="4500" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Payments Remaining (Months)</label>
+              <input id="cc-emi-remaining" type="number" min="1" max="120" step="1" required value="6" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs cursor-pointer">
+              Save Card EMI
+            </button>
+          </div>
+        </form>
+
+        <div id="cards-container" class="space-y-3">
+          <!-- Rendered by JS -->
+        </div>
+      </section>
+
+      <!-- Section 4: Multiple EMIs -->
+      <section aria-label="Multiple EMIs" class="xl:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-white">4. Multiple EMIs</h2>
+            <p class="text-xs text-slate-400">Auto-debit day, linked bank balance check, and remaining months.</p>
+          </div>
+          <button type="button" id="toggle-form-emi" data-target-form="form-emi" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+            + Add EMI
+          </button>
+        </div>
+
+        <form id="form-emi" class="hidden bg-slate-950/70 border border-slate-800 p-4 rounded-2xl space-y-3 text-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Loan / EMI Name</label>
+              <input id="emi-name" type="text" required placeholder="e.g., Home Loan, Car EMI" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Linked Account</label>
+              <select id="emi-account" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"></select>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">EMI (₹)</label>
+              <input id="emi-amount" type="number" min="1" required placeholder="15000" class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Debit Day</label>
+              <input id="emi-day" type="number" min="1" max="31" value="5" required class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">Months Left</label>
+              <input id="emi-months" type="number" min="1" max="480" value="24" required class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+              Save EMI
+            </button>
+          </div>
+        </form>
+
+        <div id="emis-container" class="space-y-3">
+          <!-- Rendered by JS -->
+        </div>
+      </section>
+    </div>
+
+    <!-- SECTION 5: INVESTMENTS (MONTHLY SIPs, EQUITY FUND, GOLD PURCHASE FUND) -->
+    <section aria-label="Investments" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">5. Investments (Monthly SIPs, Equity Fund &amp; Gold Purchase Fund)</h2>
+          <p class="text-xs text-slate-400">Pause/resume active SIPs and track Gold Purchase Fund grams against 24K gold price.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 rounded-xl text-xs">
+            <span class="text-amber-300 font-medium">24K Gold Rate (₹/g):</span>
+            <input id="gold-rate-input" type="number" min="1000" step="10" value="7800" class="w-20 px-2 py-0.5 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-200 font-bold num" />
+          </div>
+          <button type="button" id="toggle-form-investment" data-target-form="form-investment" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+            + Add Investment
+          </button>
+        </div>
+      </div>
+
+      <form id="form-investment" class="hidden bg-slate-950/70 border border-slate-800 p-4 rounded-2xl grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end text-sm">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Bucket Type</label>
+          <select id="inv-type" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
+            <option value="Monthly SIP">Monthly SIP</option>
+            <option value="Equity Fund">Equity Fund</option>
+            <option value="Gold Purchase Fund">Gold Purchase Fund</option>
+          </select>
+        </div>
+        <div class="lg:col-span-2">
+          <label class="block text-xs font-medium text-slate-300 mb-1">Name / Scheme</label>
+          <input id="inv-name" type="text" required placeholder="e.g., Parag Parikh Flexi Cap or Tanishq Gold" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Monthly / Corpus (₹)</label>
+          <input id="inv-amount" type="number" min="1" required placeholder="10000" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Debit / Target Day</label>
+          <input id="inv-day" type="number" min="1" max="31" value="10" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div id="inv-gold-grams-wrap" class="hidden">
+          <label class="block text-xs font-medium text-amber-300 mb-1">Gold Target (Grams)</label>
+          <input id="inv-gold-grams" type="number" min="0.1" step="0.1" placeholder="25" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-amber-500/40 text-white num" />
+        </div>
+        <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          Save Investment
+        </button>
+      </form>
+
+      <div id="investments-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- SECTION 6: MONEY LENT TO FRIENDS & BORROWED DEBT -->
+    <section aria-label="Money Lent to Friends and Borrowed Debt" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">6. Money Lent to Friends &amp; Borrowed Debt</h2>
+          <p class="text-xs text-slate-400">Lent money is tracked as Locked Receivables (not spendable cash). Due-soon borrowed debt is reserved in commitments.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Tabs -->
+          <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800">
+            <button type="button" id="tab-btn-lent" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-300 cursor-pointer">
+              Lent to Friends (Receivable)
+            </button>
+            <button type="button" id="tab-btn-borrowed" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white cursor-pointer">
+              Borrowed / Debt (Payable)
+            </button>
+          </div>
+          <button type="button" id="toggle-form-friend" data-target-form="form-friend" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+            + Add Record
+          </button>
+        </div>
+      </div>
+
+      <form id="form-friend" class="hidden bg-slate-950/70 border border-slate-800 p-4 rounded-2xl grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end text-sm">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Direction</label>
+          <select id="fr-direction" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
+            <option value="lent">Lent to Friend (Receivable)</option>
+            <option value="borrowed">Borrowed / Debt (Payable)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Person Name</label>
+          <input id="fr-name" type="text" required placeholder="e.g., Arjun Menon" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Amount (₹)</label>
+          <input id="fr-amount" type="number" min="1" required placeholder="5000" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Due / Expected Day</label>
+          <input id="fr-day" type="number" min="1" max="31" value="20" required class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Interest % (Borrowed)</label>
+          <input id="fr-interest" type="number" min="0" max="60" step="0.5" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white num" />
+        </div>
+        <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          Save Record
+        </button>
+      </form>
+
+      <div id="friend-records-container" class="space-y-3">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- SECTION 7: QUICK LOG EXPENSES (MOVED TO THE END) -->
+    <section aria-label="Quick Log Expenses" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+        <div>
+          <h2 class="text-lg font-bold text-white">7. Quick Log Expenses (Loose &amp; Daily Spend Tracker)</h2>
+          <p class="text-xs text-slate-400">Log day-to-day loose expenses against your chosen Tolerance Bar cap and deduct directly from your selected account.</p>
+        </div>
+        <button type="button" id="toggle-form-quick-tx" data-target-form="form-quick-tx" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          + Add Expense
+        </button>
+      </div>
+      <form id="form-quick-tx" class="hidden mt-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end text-sm bg-slate-950/70 border border-slate-800 p-4 rounded-2xl">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Expense Title / Note</label>
+          <input id="qtx-title" type="text" required placeholder="e.g., Dining Out, Cab, Coffee" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-rose-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Amount (₹)</label>
+          <input id="qtx-amount" type="number" min="1" step="1" required placeholder="1200" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white num focus:outline-none focus:border-rose-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">Deduct From Account</label>
+          <select id="qtx-account" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-rose-500"></select>
+        </div>
+        <button type="submit" class="w-full px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs sm:text-sm transition cursor-pointer">
+          Save Expense
+        </button>
+      </form>
+      <div id="recent-qtx-list" class="mt-4 flex flex-wrap gap-2 text-xs"></div>
+    </section>
+
+  </main>
+
+  <!-- PROFESSIONAL FOOTER -->
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-12">
+    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs text-slate-400">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-bold text-white">RupeeFlow Pro</span>
+          <span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-medium">Cash-Flow &amp; Hand-Cash Optimizer</span>
+        </div>
+        <p class="leading-relaxed">
+          Developed by <strong class="text-slate-200">Pravin (@buildwithpravin)</strong> • Built for Indian household &amp; personal cash-flow planning.
+        </p>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          Privacy Notice: All financial data is stored locally in your browser (<code class="text-slate-400">localStorage</code>) and never uploaded automatically to an external server. Figures are planning estimates, not regulated financial advice.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button" id="footer-btn-toggle-tools" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-semibold transition cursor-pointer">
+          Data &amp; Export Tools
+        </button>
+        <a href="https://github.com/buildwithpravin/rupeeflow" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-semibold transition">
+          GitHub Repo
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // =====================================================================
+      // 1. MASTER CATALOGS (INDIAN BANKS & CASCADING CREDIT CARDS)
+      // =====================================================================
+      const BANK_GROUPS = [
+        {
+          label: "Popular / Top Banks",
+          banks: [
+            "State Bank of India (SBI)",
+            "HDFC Bank",
+            "ICICI Bank",
+            "Axis Bank",
+            "Kotak Mahindra Bank",
+            "Punjab National Bank (PNB)",
+            "Bank of Baroda (BoB)",
+            "IDFC FIRST Bank",
+            "Federal Bank",
+            "IndusInd Bank"
+          ]
+        },
+        {
+          label: "Public Sector Banks",
+          banks: [
+            "Canara Bank",
+            "Union Bank of India",
+            "Bank of India",
+            "Indian Bank",
+            "Central Bank of India",
+            "Indian Overseas Bank",
+            "UCO Bank",
+            "Bank of Maharashtra",
+            "Punjab & Sind Bank"
+          ]
+        },
+        {
+          label: "Private Sector Banks",
+          banks: [
+            "YES Bank",
+            "RBL Bank",
+            "South Indian Bank",
+            "Karnataka Bank",
+            "Karur Vysya Bank",
+            "City Union Bank",
+            "Tamilnad Mercantile Bank",
+            "Bandhan Bank",
+            "CSB Bank",
+            "DCB Bank",
+            "Dhanlaxmi Bank",
+            "Jammu & Kashmir Bank",
+            "Nainital Bank"
+          ]
+        },
+        {
+          label: "Small Finance & Payments Banks",
+          banks: [
+            "AU Small Finance Bank",
+            "Equitas Small Finance Bank",
+            "Ujjivan Small Finance Bank",
+            "Jana Small Finance Bank",
+            "ESAF Small Finance Bank",
+            "Suryoday Small Finance Bank",
+            "Utkarsh Small Finance Bank",
+            "Unity Small Finance Bank",
+            "India Post Payments Bank (IPPB)",
+            "Airtel Payments Bank",
+            "Fino Payments Bank"
+          ]
+        },
+        {
+          label: "Foreign & Rural Banks",
+          banks: [
+            "Standard Chartered Bank",
+            "HSBC India",
+            "DBS Bank India",
+            "Citibank India",
+            "Deutsche Bank",
+            "Kerala Gramin Bank",
+            "Karnataka Gramin Bank",
+            "Andhra Pradesh Grameena Vikas Bank"
+          ]
+        },
+        {
+          label: "Cash & Physical Wallet",
+          banks: [
+            "Physical Cash in Hand / Wallet"
+          ]
+        }
+      ];
+
+      const CARD_VARIANTS_BY_BANK = {
+        "HDFC Bank": ["Regalia Gold", "Millennia", "Infinia Metal", "Tata Neu Infinity", "Tata Neu Plus", "Swiggy HDFC", "MoneyBack+"],
+        "SBI Card": ["Cashback SBI Card", "SimplyCLICK", "SimplySAVE", "SBI Card PRIME", "SBI Card ELITE", "BPCL Octane", "IRCTC RuPay"],
+        "ICICI Bank": ["Amazon Pay ICICI", "Coral", "Rubyx", "Sapphiro", "Emeralde", "HPCL Super Saver"],
+        "Axis Bank": ["Axis ACE", "Axis Atlas", "Axis Magnus", "Flipkart Axis", "Airtel Axis", "Axis My Zone"],
+        "Kotak Mahindra": ["Kotak League Platinum", "Kotak Zen Signature", "Kotak 811 #DreamDifferent", "IndianOil Kotak"],
+        "IDFC FIRST": ["IDFC FIRST Millennia", "IDFC FIRST Classic", "IDFC FIRST Select", "IDFC FIRST Wealth", "FIRST SWYP"],
+        "IndusInd Bank": ["IndusInd Legend", "IndusInd Pinnacle", "IndusInd Platinum Aura Edge", "EazyDiner IndusInd"],
+        "AU Small Finance": ["AU LIT", "AU Zenith+", "AU Vetta", "AU Altura Plus"],
+        "Federal Bank": ["Federal Celesta", "Federal Imperio", "Federal Signet", "Scapia Federal"],
+        "Amex": ["Amex Membership Rewards (MRCC)", "Amex SmartEarn", "Amex Platinum Travel", "Amex Gold Charge"]
+      };
+
+      const STORAGE_KEY = "rupeeflow_pro_v2_state";
+
+      function getDemoState() {
+        return {
+          lastSaved: "Demo Loaded",
+          activeFriendTab: "lent",
+          goldRatePerGram: 7800,
+          monthlySalary: 135000,
+          otherMonthlyInflow: 10000,
+          salaryDay: 1,
+          looseTolerancePct: 50,
+          emergencyFund: {
+            initialBalance: 140000,
+            targetMonths: 6,
+            monthlyContribution: 15000
+          },
+          opportunityFund: {
+            initialBalance: 45000,
+            targetCorpus: 300000,
+            monthlyContribution: 10000
+          },
+          accounts: [
+            { id: "acc-1", bank: "HDFC Bank", label: "Salary & Bills A/c", balance: 162000 },
+            { id: "acc-2", bank: "State Bank of India (SBI)", label: "Emergency & Sweep FD", balance: 210000 },
+            { id: "acc-3", bank: "Federal Bank", label: "UPI Daily Spend", balance: 24500 },
+            { id: "acc-4", bank: "Physical Cash in Hand / Wallet", label: "Cash in Hand", balance: 8500 }
+          ],
+          cards: [
+            {
+              id: "cc-1",
+              bank: "HDFC Bank",
+              variant: "Regalia Gold",
+              network: "Visa",
+              billDay: 15,
+              dueDay: 4,
+              billedDue: 22400,
+              unbilledSpend: 9600,
+              limit: 350000,
+              cardEmis: [
+                { id: "ccemi-1", title: "MacBook No-Cost EMI", amount: 6500, remainingMonths: 5 }
+              ]
+            },
+            {
+              id: "cc-2",
+              bank: "SBI Card",
+              variant: "Cashback SBI Card",
+              network: "RuPay [UPI-Ready]",
+              billDay: 20,
+              dueDay: 10,
+              billedDue: 6800,
+              unbilledSpend: 4200,
+              limit: 180000,
+              cardEmis: []
+            }
+          ],
+          emis: [
+            { id: "emi-1", name: "Home Loan EMI", accountId: "acc-1", amount: 32000, debitDay: 5, monthsLeft: 140 },
+            { id: "emi-2", name: "Car Loan EMI", accountId: "acc-1", amount: 13500, debitDay: 10, monthsLeft: 22 }
+          ],
+          investments: [
+            { id: "inv-1", type: "Monthly SIP", name: "Parag Parikh Flexi Cap", amount: 15000, day: 8, paused: false, targetGrams: 0, savedAmount: 0 },
+            { id: "inv-2", type: "Monthly SIP", name: "UTI Nifty 50 Index", amount: 10000, day: 12, paused: false, targetGrams: 0, savedAmount: 0 },
+            { id: "inv-3", type: "Equity Fund", name: "Direct Bluechip Portfolio", amount: 340000, day: 1, paused: false, targetGrams: 0, savedAmount: 0 },
+            { id: "inv-4", type: "Gold Purchase Fund", name: "Wedding Jewellery Gold Fund", amount: 6000, day: 14, paused: false, targetGrams: 25, savedAmount: 70200 }
+          ],
+          friendRecords: [
+            { id: "fr-1", direction: "lent", name: "Rohan Sharma", amount: 9000, dueDay: 22, interest: 0, settled: false },
+            { id: "fr-2", direction: "lent", name: "Meera Krishnan", amount: 6500, dueDay: 27, interest: 0, settled: false },
+            { id: "fr-3", direction: "borrowed", name: "Vikram (Brother)", amount: 12000, dueDay: 25, interest: 0, settled: false }
+          ],
+          recentLogs: [
+            { id: "log-1", type: "expense", title: "Weekly Grocery Store", amount: 2850, accountName: "UPI Daily Spend" },
+            { id: "log-2", type: "expense", title: "Weekend Dining & Fuel", amount: 3400, accountName: "UPI Daily Spend" }
+          ]
+        };
+      }
+
+      function getEmptyState() {
+        return {
+          lastSaved: "Cleared",
+          activeFriendTab: "lent",
+          goldRatePerGram: 7800,
+          monthlySalary: 0,
+          otherMonthlyInflow: 0,
+          salaryDay: 1,
+          looseTolerancePct: 50,
+          emergencyFund: {
+            initialBalance: 0,
+            targetMonths: 6,
+            monthlyContribution: 0
+          },
+          opportunityFund: {
+            initialBalance: 0,
+            targetCorpus: 150000,
+            monthlyContribution: 0
+          },
+          accounts: [
+            { id: "acc-cash", bank: "Physical Cash in Hand / Wallet", label: "Cash in Hand", balance: 0 }
+          ],
+          cards: [],
+          emis: [],
+          investments: [],
+          friendRecords: [],
+          recentLogs: []
+        };
+      }
+
+      function loadInitialState() {
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object" && Array.isArray(parsed.accounts)) {
+              const demo = getDemoState();
+              return {
+                ...demo,
+                ...parsed,
+                emergencyFund: { ...demo.emergencyFund, ...(parsed.emergencyFund || {}) },
+                opportunityFund: { ...demo.opportunityFund, ...(parsed.opportunityFund || {}) }
+              };
+            }
+          }
+        } catch (err) {
+          console.warn("localStorage read fallback:", err);
+        }
+        const initial = getDemoState();
+        saveState(initial, false);
+        return initial;
+      }
+
+      function saveState(nextState, showToastBanner = false) {
+        const nowStr = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        nextState.lastSaved = nowStr;
+        try {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
+          const badge = document.getElementById("storage-badge");
+          if (badge) {
+            badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+            badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span>Saved to browser storage';
+          }
+        } catch (err) {
+          console.warn("localStorage write fallback:", err);
+          const badge = document.getElementById("storage-badge");
+          if (badge) {
+            badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30";
+            badge.textContent = "In-memory session (storage blocked)";
+          }
+        }
+        const savedLabel = document.getElementById("last-saved-label");
+        if (savedLabel) savedLabel.textContent = nowStr;
+        if (showToastBanner) showToast("Saved to browser storage");
+      }
+
+      let state = loadInitialState();
+      let pendingRepayId = null;
+
+      // =====================================================================
+      // 2. HELPERS & FORMATTING
+      // =====================================================================
+      function formatINR(val) {
+        const num = Number(val) || 0;
+        const sign = num < 0 ? "-" : "";
+        return sign + "₹" + Math.abs(Math.round(num)).toLocaleString("en-IN");
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function uid(prefix) {
+        return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+      }
+
+      function showToast(message) {
+        const box = document.getElementById("toast-box");
+        if (!box) return;
+        const el = document.createElement("div");
+        el.className = "px-4 py-2.5 rounded-xl bg-slate-800 border border-emerald-500/40 text-xs font-semibold text-emerald-200 shadow-xl";
+        el.textContent = message;
+        box.appendChild(el);
+        setTimeout(() => {
+          el.remove();
+        }, 2600);
+      }
+
+      // =====================================================================
+      // 2B. SUMMARY BUILDER, SHARE SHEET & MULTI-SHEET EXCEL EXPORT
+      // =====================================================================
+      function buildCashFlowSummaryText(m) {
+        const lines = [];
+        const dateStamp = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+        lines.push(`RUPEEFLOW PRO — NEXT-MONTH SPEND OPTIMIZER (${dateStamp})`);
+        lines.push("==============================================");
+        lines.push(`Next-Month Inflow    : ${formatINR(m.monthlyInflow)} (Salary ${formatINR(state.monthlySalary)} + Other ${formatINR(state.otherMonthlyInflow)} on Day ${state.salaryDay})`);
+        lines.push(`Liquid Cash in Hand  : ${formatINR(m.liquidCash)} (${state.accounts.length} account(s))`);
+        lines.push(`Fixed Commitments    : ${formatINR(m.fixedCommitments)} (EMIs ${formatINR(m.totalEmis)}, CC Due ${formatINR(m.totalBilledCc)}, SIP/Gold ${formatINR(m.activeSipsMonthly + m.goldMonthly)}, Funds ${formatINR(m.efMonthly + m.ofMonthly)})`);
+        lines.push(`Max Loose Expenses   : ${formatINR(m.maxLooseExpenses)} (Tolerance ${m.tolerancePct}% Cap: ${formatINR(m.allowedLooseExpenses)} | Logged: ${formatINR(m.loggedLooseSpend)})`);
+        lines.push(`Emergency Fund       : ${formatINR(m.efInitial)} / ${formatINR(m.efTarget)} (+${formatINR(m.efMonthly)}/mo -> ${m.efMonthsLabel})`);
+        lines.push(`Opportunity Fund     : ${formatINR(m.ofInitial)} / ${formatINR(m.ofTarget)} (+${formatINR(m.ofMonthly)}/mo -> ${m.ofMonthsLabel})`);
+        lines.push(`Locked Receivables   : ${formatINR(m.lockedReceivables)} (Lent to friends)`);
+        lines.push(`Equity Corpus        : ${formatINR(m.equityCorpus)} | Gold Fund Saved: ${formatINR(m.goldSavedTotal)}`);
+
+        const upcoming = [];
+        state.emis.forEach((e) => upcoming.push(`Day ${e.debitDay}: EMI ${e.name} (${formatINR(e.amount)})`));
+        state.cards.forEach((c) => {
+          if ((Number(c.billedDue) || 0) > 0) {
+            upcoming.push(`Day ${c.dueDay}: CC Due ${c.bank} ${c.variant} (${formatINR(c.billedDue)})`);
+          }
+        });
+        state.investments.forEach((inv) => {
+          if (!inv.paused && (inv.type === "Monthly SIP" || inv.type === "Gold Purchase Fund")) {
+            upcoming.push(`Day ${inv.day}: ${inv.type} ${inv.name} (${formatINR(inv.amount)})`);
+          }
+        });
+        state.friendRecords.forEach((fr) => {
+          if (!fr.settled) {
+            upcoming.push(`Day ${fr.dueDay}: ${fr.direction === "lent" ? "Friend Repayment" : "Debt Due"} - ${fr.name} (${formatINR(fr.amount)})`);
+          }
+        });
+
+        lines.push("");
+        lines.push("KEY MONTHLY DATES & ITEMS:");
+        if (upcoming.length === 0) {
+          lines.push("- No scheduled items recorded.");
+        } else {
+          upcoming.slice(0, 10).forEach((item) => lines.push(`- ${item}`));
+        }
+        return lines.join("\n");
+      }
+
+      function openShareSummaryModal(summaryText) {
+        const backdrop = document.getElementById("share-modal-backdrop");
+        const ta = document.getElementById("share-summary-textarea");
+        if (!backdrop || !ta) return;
+        ta.value = summaryText;
+        backdrop.classList.remove("hidden");
+      }
+
+      function closeShareSummaryModal() {
+        const backdrop = document.getElementById("share-modal-backdrop");
+        if (backdrop) backdrop.classList.add("hidden");
+      }
+
+      function copyTextReliable(text) {
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            navigator.clipboard.writeText(text).catch(() => {});
+          }
+        } catch (_) {}
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        temp.setAttribute("readonly", "");
+        temp.style.position = "fixed";
+        temp.style.left = "-9999px";
+        document.body.appendChild(temp);
+        temp.select();
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch (err) {
+          console.warn("Copy fallback failed:", err);
+        }
+        temp.remove();
+        return ok;
+      }
+
+      function downloadTextFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType || "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      async function handleShareSummary() {
+        const m = computeMetrics();
+        const summaryText = buildCashFlowSummaryText(m);
+        if (typeof navigator.share === "function") {
+          try {
+            await navigator.share({
+              title: "RupeeFlow Pro — Cash-Flow Summary",
+              text: summaryText
+            });
+            showToast("Summary shared");
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") {
+              openShareSummaryModal(summaryText);
+              return;
+            }
+          }
+        }
+        openShareSummaryModal(summaryText);
+      }
+
+      async function handleExportJson() {
+        try {
+          const jsonStr = JSON.stringify(state, null, 2);
+          const fileName = `rupeeflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
+          downloadTextFile(fileName, jsonStr, "application/json");
+
+          if (typeof navigator.share === "function" && typeof File !== "undefined") {
+            const fileObj = new File([jsonStr], fileName, { type: "application/json" });
+            if (typeof navigator.canShare === "function" && navigator.canShare({ files: [fileObj] })) {
+              try {
+                await navigator.share({
+                  title: "RupeeFlow Pro JSON Backup",
+                  files: [fileObj]
+                });
+              } catch (shareErr) {
+                if (!shareErr || shareErr.name !== "AbortError") {
+                  console.warn("File share skipped:", shareErr);
+                }
+              }
+            }
+          }
+          showToast("Exported JSON backup");
+        } catch (err) {
+          console.error("Export error:", err);
+          showToast("Could not export JSON");
+        }
+      }
+
+      function handleExportExcel() {
+        try {
+          const m = computeMetrics();
+          const dateStamp = new Date().toISOString().slice(0, 10);
+          const wbName = `rupeeflow-report-${dateStamp}.xlsx`;
+
+          const overviewRows = [
+            ["Metric", "Value (INR)", "Notes"],
+            ["Liquid Cash in Hand", m.liquidCash, `${state.accounts.length} active accounts`],
+            ["Next-Month Base Salary", Number(state.monthlySalary) || 0, `Credited on Day ${state.salaryDay}`],
+            ["Other Monthly Inflow", Number(state.otherMonthlyInflow) || 0, "Additional inflows"],
+            ["Total Next-Month Inflow", m.monthlyInflow, "Salary + other inflows"],
+            ["Monthly EMIs", m.totalEmis, `${state.emis.length} EMI(s)`],
+            ["Credit Card Billed Due", m.totalBilledCc, "Current billed statements"],
+            ["Active SIPs Monthly", m.activeSipsMonthly, "Non-paused monthly SIPs"],
+            ["Gold Purchase Fund Monthly", m.goldMonthly, `24K Rate: Rs.${state.goldRatePerGram}/g`],
+            ["Emergency Fund Balance", m.efInitial, `Target: ${formatINR(m.efTarget)} | +${formatINR(m.efMonthly)}/mo (${m.efMonthsLabel})`],
+            ["Opportunity Fund Balance", m.ofInitial, `Target: ${formatINR(m.ofTarget)} | +${formatINR(m.ofMonthly)}/mo (${m.ofMonthsLabel})`],
+            ["Total Next-Month Commitments", m.fixedCommitments, "EMIs + CC Due + Debt + SIP/Gold + Fund Additions"],
+            ["Max Loose Expenses (Hard Ceiling)", m.maxLooseExpenses, `Tolerance ${m.tolerancePct}% Cap: ${formatINR(m.allowedLooseExpenses)}`],
+            ["Logged Loose Expenses", m.loggedLooseSpend, "Tracked in Quick Log Expenses"],
+            ["Locked Receivables (Lent)", m.lockedReceivables, "Excluded from spendable cash"],
+            ["Equity Fund Corpus", m.equityCorpus, "Total equity allocation"],
+            ["Gold Fund Saved Amount", m.goldSavedTotal, "Total saved toward gold"]
+          ];
+
+          const accountRows = [
+            ["Account ID", "Bank / Cash", "Label", "Balance (INR)"],
+            ...state.accounts.map((a) => [a.id, a.bank, a.label, Number(a.balance) || 0])
+          ];
+
+          const cardRows = [
+            ["Card ID", "Issuing Bank", "Card Variant", "Network", "Billing Day", "Due Day", "Billed Due (INR)", "Unbilled Spend (INR)", "Credit Limit (INR)"],
+            ...state.cards.map((c) => [
+              c.id, c.bank, c.variant, c.network,
+              Number(c.billDay) || 1, Number(c.dueDay) || 1,
+              Number(c.billedDue) || 0, Number(c.unbilledSpend) || 0, Number(c.limit) || 0
+            ])
+          ];
+
+          const emiRows = [
+            ["EMI ID", "Loan / EMI Name", "Linked Account", "Monthly EMI (INR)", "Debit Day", "Months Left"],
+            ...state.emis.map((e) => {
+              const acc = state.accounts.find((a) => a.id === e.accountId);
+              return [e.id, e.name, acc ? acc.label : "Unlinked", Number(e.amount) || 0, Number(e.debitDay) || 1, Number(e.monthsLeft) || 0];
+            })
+          ];
+
+          const invRows = [
+            ["Investment ID", "Bucket Type", "Name / Scheme", "Amount / Corpus (INR)", "Day", "Status", "Target Grams", "Saved Amount (INR)"],
+            ...state.investments.map((i) => [
+              i.id, i.type, i.name, Number(i.amount) || 0, Number(i.day) || 1,
+              i.paused ? "Paused" : "Active", Number(i.targetGrams) || 0, Number(i.savedAmount) || 0
+            ])
+          ];
+
+          const friendRows = [
+            ["Record ID", "Direction", "Person Name", "Amount (INR)", "Due / Expected Day", "Interest %", "Status"],
+            ...state.friendRecords.map((f) => [
+              f.id, f.direction === "lent" ? "Lent (Receivable)" : "Borrowed (Payable)",
+              f.name, Number(f.amount) || 0, Number(f.dueDay) || 1,
+              Number(f.interest) || 0, f.settled ? "Settled" : "Active"
+            ])
+          ];
+
+          if (typeof window.XLSX !== "undefined" && window.XLSX && window.XLSX.utils) {
+            const wb = window.XLSX.utils.book_new();
+            const sheets = [
+              ["Overview & Cash Flow", overviewRows],
+              ["Accounts & Cash", accountRows],
+              ["Credit Cards", cardRows],
+              ["EMIs", emiRows],
+              ["Investments", invRows],
+              ["Friends & Debts", friendRows]
+            ];
+            sheets.forEach(([sheetName, rows]) => {
+              const ws = window.XLSX.utils.aoa_to_sheet(rows);
+              window.XLSX.utils.book_append_sheet(wb, ws, sheetName);
+            });
+            window.XLSX.writeFile(wb, wbName);
+            showToast("Exported multi-sheet Excel (.xlsx)");
+          } else {
+            // Fallback if SheetJS CDN is unavailable offline
+            const csvEscape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+            const allSections = [
+              ["OVERVIEW & CASH FLOW", ...overviewRows],
+              ["", "ACCOUNTS & CASH", ...accountRows],
+              ["", "CREDIT CARDS", ...cardRows],
+              ["", "EMIS", ...emiRows],
+              ["", "INVESTMENTS", ...invRows],
+              ["", "FRIENDS & DEBTS", ...friendRows]
+            ];
+            const csvBody = allSections.map((r) => r.map(csvEscape).join(",")).join("\n");
+            downloadTextFile(`rupeeflow-report-${dateStamp}.csv`, csvBody, "text/csv;charset=utf-8");
+            showToast("Exported CSV spreadsheet (offline fallback)");
+          }
+        } catch (err) {
+          console.error("Excel export error:", err);
+          showToast("Could not export Excel file");
+        }
+      }
+
+      // =====================================================================
+      // 3. DROPDOWN POPULATION (INDIAN BANKS & CASCADING CREDIT CARDS)
+      // =====================================================================
+      function populateBankDropdown() {
+        const select = document.getElementById("acc-bank");
+        if (!select) return;
+        select.innerHTML = "";
+        BANK_GROUPS.forEach((grp) => {
+          const optgroup = document.createElement("optgroup");
+          optgroup.label = grp.label;
+          grp.banks.forEach((bankName) => {
+            const opt = document.createElement("option");
+            opt.value = bankName;
+            opt.textContent = bankName;
+            optgroup.appendChild(opt);
+          });
+          select.appendChild(optgroup);
+        });
+      }
+
+      function populateCardBanks() {
+        const bankSelect = document.getElementById("cc-bank");
+        if (!bankSelect) return;
+        bankSelect.innerHTML = "";
+        Object.keys(CARD_VARIANTS_BY_BANK).forEach((bank) => {
+          const opt = document.createElement("option");
+          opt.value = bank;
+          opt.textContent = bank;
+          bankSelect.appendChild(opt);
+        });
+        populateCardVariants();
+      }
+
+      function populateCardVariants() {
+        const bankSelect = document.getElementById("cc-bank");
+        const variantSelect = document.getElementById("cc-variant");
+        if (!bankSelect || !variantSelect) return;
+        const selectedBank = bankSelect.value;
+        const variants = CARD_VARIANTS_BY_BANK[selectedBank] || [];
+        variantSelect.innerHTML = "";
+        variants.forEach((v) => {
+          const opt = document.createElement("option");
+          opt.value = v;
+          opt.textContent = v;
+          variantSelect.appendChild(opt);
+        });
+        const customOpt = document.createElement("option");
+        customOpt.value = "__CUSTOM__";
+        customOpt.textContent = "Custom Card";
+        variantSelect.appendChild(customOpt);
+        toggleCustomVariantField();
+      }
+
+      function toggleCustomVariantField() {
+        const variantSelect = document.getElementById("cc-variant");
+        const customRow = document.getElementById("cc-custom-row");
+        if (!variantSelect || !customRow) return;
+        if (variantSelect.value === "__CUSTOM__") {
+          customRow.classList.remove("hidden");
+        } else {
+          customRow.classList.add("hidden");
+        }
+      }
+
+      function syncAccountSelects() {
+        const targets = ["emi-account", "qtx-account", "repay-modal-account", "fc-account"];
+        targets.forEach((id) => {
+          const sel = document.getElementById(id);
+          if (!sel) return;
+          const prevVal = sel.value;
+          sel.innerHTML = "";
+          if (id === "fc-account") {
+            const noneOpt = document.createElement("option");
+            noneOpt.value = "";
+            noneOpt.textContent = "External / Salary Allocation (No deduction)";
+            sel.appendChild(noneOpt);
+          }
+          if (state.accounts.length === 0) {
+            if (id !== "fc-account") {
+              const opt = document.createElement("option");
+              opt.value = "";
+              opt.textContent = "Add an account first";
+              sel.appendChild(opt);
+            }
+            return;
+          }
+          state.accounts.forEach((acc) => {
+            const opt = document.createElement("option");
+            opt.value = acc.id;
+            opt.textContent = `${acc.label} (${acc.bank}) — ${formatINR(acc.balance)}`;
+            sel.appendChild(opt);
+          });
+          if (prevVal && (prevVal === "" || state.accounts.some((a) => a.id === prevVal))) {
+            sel.value = prevVal;
+          }
+        });
+      }
+
+      // =====================================================================
+      // 4. FINANCIAL ENGINE, FUND TIMELINES, LOOSE TOLERANCE & 5-TIER OPTIMIZATION
+      // =====================================================================
+      function calcMonthsToTarget(initialBal, targetAmt, monthlyRate) {
+        const gap = Math.max(0, targetAmt - initialBal);
+        if (gap <= 0) return { months: 0, label: "Target Reached!" };
+        if (monthlyRate <= 0) return { months: Infinity, label: "Set monthly contribution" };
+        const m = Math.ceil(gap / monthlyRate);
+        return { months: m, label: `${m} month${m === 1 ? "" : "s"}` };
+      }
+
+      function computeMetrics() {
+        const liquidCash = state.accounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+        const monthlyInflow = (Number(state.monthlySalary) || 0) + (Number(state.otherMonthlyInflow) || 0);
+
+        const totalEmis = state.emis.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+        const totalCardEmisNextMonth = state.cards.reduce((sum, c) => {
+          const list = Array.isArray(c.cardEmis) ? c.cardEmis : [];
+          return sum + list.reduce((s, item) => s + ((Number(item.remainingMonths) || 0) > 0 ? (Number(item.amount) || 0) : 0), 0);
+        }, 0);
+        const totalBilledCc = state.cards.reduce((sum, c) => sum + (Number(c.billedDue) || 0), 0) + totalCardEmisNextMonth;
+        const totalUnbilledCc = state.cards.reduce((sum, c) => sum + (Number(c.unbilledSpend) || 0), 0);
+
+        const activeSipsMonthly = state.investments
+          .filter((i) => i.type === "Monthly SIP" && !i.paused)
+          .reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
+
+        const goldMonthly = state.investments
+          .filter((i) => i.type === "Gold Purchase Fund" && !i.paused)
+          .reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
+
+        const equityCorpus = state.investments
+          .filter((i) => i.type === "Equity Fund")
+          .reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
+
+        const goldSavedTotal = state.investments
+          .filter((i) => i.type === "Gold Purchase Fund")
+          .reduce((sum, i) => sum + (Number(i.savedAmount) || 0), 0);
+
+        const lockedReceivables = state.friendRecords
+          .filter((f) => f.direction === "lent" && !f.settled)
+          .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+
+        const dueSoonBorrowed = state.friendRecords
+          .filter((f) => f.direction === "borrowed" && !f.settled)
+          .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+
+        // Emergency Fund & Opportunity Fund calculations
+        const ef = state.emergencyFund || { initialBalance: 0, targetMonths: 6, monthlyContribution: 0 };
+        const ofund = state.opportunityFund || { initialBalance: 0, targetCorpus: 150000, monthlyContribution: 0 };
+
+        const efInitial = Math.max(0, Number(ef.initialBalance) || 0);
+        const efTargetMonths = Math.max(1, Number(ef.targetMonths) || 6);
+        const efMonthly = Math.max(0, Number(ef.monthlyContribution) || 0);
+
+        // Essential monthly living baseline = EMIs + core household living allowance (25% of inflow or ₹20,000 min)
+        const essentialMonthlyExpense = Math.max(20000, totalEmis + Math.round(monthlyInflow * 0.25));
+        const efTarget = essentialMonthlyExpense * efTargetMonths;
+
+        const ofInitial = Math.max(0, Number(ofund.initialBalance) || 0);
+        const ofTarget = Math.max(1000, Number(ofund.targetCorpus) || Math.max(150000, monthlyInflow * 2));
+        const ofMonthly = Math.max(0, Number(ofund.monthlyContribution) || 0);
+
+        // Pre-fund next-month net surplus available from next-month salary/inflow after core bills & SIPs
+        const coreOutflows = totalEmis + totalBilledCc + dueSoonBorrowed + activeSipsMonthly + goldMonthly;
+        const preFundNextMonthSurplus = Math.max(0, monthlyInflow - coreOutflows);
+
+        // Suggested Min & Max monthly contributions for Emergency & Opportunity Funds
+        const efGap = Math.max(0, efTarget - efInitial);
+        const ofGap = Math.max(0, ofTarget - ofInitial);
+
+        const efSuggestedMin = efGap === 0 ? 0 : Math.min(efGap, Math.max(2000, Math.round(preFundNextMonthSurplus * 0.2)));
+        const efSuggestedMax = efGap === 0 ? 0 : Math.min(efGap, Math.max(efSuggestedMin, Math.round(preFundNextMonthSurplus * 0.55)));
+
+        const ofSuggestedMin = ofGap === 0 ? 0 : Math.min(ofGap, Math.max(1500, Math.round(preFundNextMonthSurplus * 0.12)));
+        const ofSuggestedMax = ofGap === 0 ? 0 : Math.min(ofGap, Math.max(ofSuggestedMin, Math.round(preFundNextMonthSurplus * 0.35)));
+
+        const efTimeline = calcMonthsToTarget(efInitial, efTarget, efMonthly);
+        const efMinTimeline = calcMonthsToTarget(efInitial, efTarget, efSuggestedMin);
+        const efMaxTimeline = calcMonthsToTarget(efInitial, efTarget, efSuggestedMax);
+
+        const ofTimeline = calcMonthsToTarget(ofInitial, ofTarget, ofMonthly);
+        const ofMinTimeline = calcMonthsToTarget(ofInitial, ofTarget, ofSuggestedMin);
+        const ofMaxTimeline = calcMonthsToTarget(ofInitial, ofTarget, ofSuggestedMax);
+
+        // Total Next-Month Commitments including planned Emergency & Opportunity fund additions
+        const fixedCommitments = coreOutflows + efMonthly + ofMonthly;
+
+        // Maximum Loose Expenses allowed for next month
+        const maxLooseExpenses = Math.max(0, monthlyInflow - fixedCommitments);
+        const tolerancePct = Math.min(100, Math.max(0, Number(state.looseTolerancePct) ?? 50));
+        const allowedLooseExpenses = Math.round((maxLooseExpenses * tolerancePct) / 100);
+        const retainedSurplusBuffer = Math.max(0, maxLooseExpenses - allowedLooseExpenses);
+
+        const loggedLooseSpend = state.recentLogs
+          .filter((lg) => lg.type === "expense")
+          .reduce((sum, lg) => sum + (Number(lg.amount) || 0), 0);
+
+        const safeToSpend = maxLooseExpenses;
+
+        // 5-Tier Cash-in-Hand Optimization across current liquidCash
+        const baseCoreMonthly = Math.max(20000, totalEmis + totalBilledCc + 15000);
+        const desiredTier1 = Math.min(liquidCash, Math.round(totalEmis * 0.5 + totalBilledCc + allowedLooseExpenses));
+        const remAfter1 = Math.max(0, liquidCash - desiredTier1);
+
+        const desiredTier2 = Math.min(remAfter1, Math.round(totalEmis * 0.5 + totalUnbilledCc + activeSipsMonthly + goldMonthly + efMonthly + ofMonthly));
+        const remAfter2 = Math.max(0, remAfter1 - desiredTier2);
+
+        const desiredTier3 = Math.min(remAfter2, Math.round(baseCoreMonthly * 1.5));
+        const remAfter3 = Math.max(0, remAfter2 - desiredTier3);
+
+        const desiredTier4 = Math.min(remAfter3, Math.round(dueSoonBorrowed + Math.max(0, goldMonthly * 2)));
+        const tier5 = Math.max(0, remAfter3 - desiredTier4);
+
+        return {
+          liquidCash,
+          monthlyInflow,
+          totalEmis,
+          totalCardEmisNextMonth,
+          totalBilledCc,
+          totalUnbilledCc,
+          activeSipsMonthly,
+          goldMonthly,
+          equityCorpus,
+          goldSavedTotal,
+          lockedReceivables,
+          dueSoonBorrowed,
+          fixedCommitments,
+          safeToSpend,
+          maxLooseExpenses,
+          tolerancePct,
+          allowedLooseExpenses,
+          retainedSurplusBuffer,
+          loggedLooseSpend,
+          efInitial,
+          efTarget,
+          efTargetMonths,
+          efMonthly,
+          efSuggestedMin,
+          efSuggestedMax,
+          efMonthsLabel: efTimeline.label,
+          efMinMonthsLabel: efMinTimeline.label,
+          efMaxMonthsLabel: efMaxTimeline.label,
+          ofInitial,
+          ofTarget,
+          ofMonthly,
+          ofSuggestedMin,
+          ofSuggestedMax,
+          ofMonthsLabel: ofTimeline.label,
+          ofMinMonthsLabel: ofMinTimeline.label,
+          ofMaxMonthsLabel: ofMaxTimeline.label,
+          tiers: [
+            {
+              key: "t1",
+              title: "1. Immediate Cash & Loose Spend (0–15d)",
+              amount: desiredTier1,
+              color: "#0ea5e9",
+              bgClass: "bg-sky-500",
+              advice: "Keep in Primary UPI Bank & Wallet for near-term bills & chosen loose spend cap."
+            },
+            {
+              key: "t2",
+              title: "2. 16–45d Bill, SIP & Fund Reserve",
+              amount: desiredTier2,
+              color: "#6366f1",
+              bgClass: "bg-indigo-500",
+              advice: "Park in Auto-Sweep FD for upcoming SIPs, CC cycle, and monthly fund additions."
+            },
+            {
+              key: "t3",
+              title: "3. Emergency Fund Shield",
+              amount: desiredTier3,
+              color: "#f59e0b",
+              bgClass: "bg-amber-500",
+              advice: "Hold in Liquid Mutual Fund (T+0/T+1) or separate bank Sweep FD."
+            },
+            {
+              key: "t4",
+              title: "4. Opportunity & Gold Goal",
+              amount: desiredTier4,
+              color: "#eab308",
+              bgClass: "bg-yellow-400",
+              advice: "Accumulate Opportunity Fund dry powder or 24K Gold Purchase Fund."
+            },
+            {
+              key: "t5",
+              title: "5. Investable Equity Surplus",
+              amount: tier5,
+              color: "#10b981",
+              bgClass: "bg-emerald-500",
+              advice: "Deploy idle excess into Equity Funds, Index SIPs, or lump-sum wealth."
+            }
+          ]
+        };
+      }
+
+      // =====================================================================
+      // 5. RENDER FUNCTIONS
+      // =====================================================================
+      function renderSalarySection() {
+        const base = Number(state.monthlySalary) || 0;
+        const other = Number(state.otherMonthlyInflow) || 0;
+        const day = Number(state.salaryDay) || 1;
+        document.getElementById("sal-display-base").textContent = formatINR(base);
+        document.getElementById("sal-display-other").textContent = formatINR(other);
+        document.getElementById("sal-display-total").textContent = `${formatINR(base + other)} (Day ${day})`;
+
+        const inBase = document.getElementById("sal-input-base");
+        const inOther = document.getElementById("sal-input-other");
+        const inDay = document.getElementById("sal-input-day");
+        if (inBase && document.activeElement !== inBase) inBase.value = base;
+        if (inOther && document.activeElement !== inOther) inOther.value = other;
+        if (inDay && document.activeElement !== inDay) inDay.value = day;
+      }
+
+      function renderLooseToleranceSection(m) {
+        const slider = document.getElementById("loose-tolerance-slider");
+        if (slider && document.activeElement !== slider) {
+          slider.value = String(m.tolerancePct);
+        }
+
+        const badge = document.getElementById("tol-stance-badge");
+        let stanceText = `Balanced (${m.tolerancePct}%)`;
+        let badgeClass = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30";
+        if (m.tolerancePct <= 25) {
+          stanceText = `Strict Saver (${m.tolerancePct}%)`;
+          badgeClass = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+        } else if (m.tolerancePct <= 60) {
+          stanceText = `Balanced (${m.tolerancePct}%)`;
+          badgeClass = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30";
+        } else if (m.tolerancePct <= 85) {
+          stanceText = `Comfort Spend (${m.tolerancePct}%)`;
+          badgeClass = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30";
+        } else {
+          stanceText = `Max Stretch (${m.tolerancePct}%)`;
+          badgeClass = "px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30";
+        }
+        badge.textContent = stanceText;
+        badge.className = badgeClass;
+
+        document.getElementById("tol-allowed-amount").textContent = formatINR(m.allowedLooseExpenses);
+        document.getElementById("tol-max-amount").textContent = formatINR(m.maxLooseExpenses);
+        document.getElementById("tol-retained-amount").textContent = formatINR(m.retainedSurplusBuffer);
+        document.getElementById("tol-logged-spend").textContent = formatINR(m.loggedLooseSpend);
+
+        const ceiling = Math.max(1, m.maxLooseExpenses);
+        const loggedPct = Math.min(100, Math.round((m.loggedLooseSpend / ceiling) * 100));
+        const bar = document.getElementById("tol-logged-bar");
+        const statusEl = document.getElementById("tol-status-text");
+
+        bar.style.width = `${loggedPct}%`;
+        if (m.loggedLooseSpend > m.maxLooseExpenses) {
+          bar.className = "h-full bg-rose-500 transition-all duration-200";
+          statusEl.className = "font-semibold text-rose-400 num";
+          statusEl.textContent = `Over Max Ceiling by ${formatINR(m.loggedLooseSpend - m.maxLooseExpenses)}`;
+        } else if (m.loggedLooseSpend > m.allowedLooseExpenses) {
+          bar.className = "h-full bg-amber-400 transition-all duration-200";
+          statusEl.className = "font-semibold text-amber-300 num";
+          statusEl.textContent = `Above chosen tolerance cap by ${formatINR(m.loggedLooseSpend - m.allowedLooseExpenses)}`;
+        } else {
+          bar.className = "h-full bg-emerald-500 transition-all duration-200";
+          statusEl.className = "font-semibold text-emerald-300 num";
+          statusEl.textContent = `${formatINR(m.allowedLooseExpenses - m.loggedLooseSpend)} remaining inside chosen cap`;
+        }
+
+        document.getElementById("tol-cap-marker").style.left = `${m.tolerancePct}%`;
+        document.getElementById("tol-marker-label").textContent = `Tolerance Cap: ${formatINR(m.allowedLooseExpenses)} (${m.tolerancePct}%)`;
+        document.getElementById("tol-ceiling-label").textContent = `Max Loose Limit: ${formatINR(m.maxLooseExpenses)} (100%)`;
+      }
+
+      function renderFundsSection(m) {
+        // Sync hidden form inputs
+        const efInitEl = document.getElementById("ef-init-bal");
+        if (efInitEl && document.activeElement !== efInitEl) {
+          efInitEl.value = m.efInitial;
+          document.getElementById("ef-target-months").value = m.efTargetMonths;
+          document.getElementById("ef-monthly-contrib").value = m.efMonthly;
+          document.getElementById("of-init-bal").value = m.ofInitial;
+          document.getElementById("of-target-corpus").value = m.ofTarget;
+          document.getElementById("of-monthly-contrib").value = m.ofMonthly;
+        }
+
+        const grid = document.getElementById("funds-cards-grid");
+        if (!grid) return;
+
+        const efPct = Math.min(100, Math.round((m.efInitial / Math.max(1, m.efTarget)) * 100));
+        const ofPct = Math.min(100, Math.round((m.ofInitial / Math.max(1, m.ofTarget)) * 100));
+
+        grid.innerHTML = `
+          <!-- Emergency Fund Card -->
+          <div class="bg-slate-950 border border-amber-500/30 rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 text-[11px] font-semibold">Emergency Shield (${m.efTargetMonths} Mos Target)</span>
+                <h3 class="text-base font-bold text-white mt-1.5">Emergency Fund</h3>
+              </div>
+              <div class="text-right">
+                <span class="text-[11px] text-slate-400 block">Time to Complete</span>
+                <strong class="text-sm font-extrabold text-amber-300 num">${escapeHtml(m.efMonthsLabel)}</strong>
+              </div>
+            </div>
+
+            <div class="flex items-baseline justify-between text-xs">
+              <span class="text-slate-300">Initial / Current: <strong class="text-white text-sm num">${formatINR(m.efInitial)}</strong></span>
+              <span class="text-slate-400">Target: <strong class="text-slate-200 num">${formatINR(m.efTarget)}</strong> (${efPct}%)</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden">
+              <div class="h-full bg-amber-400" style="width: ${efPct}%;"></div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-xs pt-1">
+              <div class="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+                <span class="text-slate-400 block text-[11px]">Suggested Min</span>
+                <strong class="text-slate-200 num">${formatINR(m.efSuggestedMin)}/mo</strong>
+                <span class="text-[10px] text-slate-500 block num">${escapeHtml(m.efMinMonthsLabel)}</span>
+              </div>
+              <div class="bg-slate-900 rounded-xl p-2.5 border border-amber-500/30">
+                <span class="text-amber-300 block text-[11px]">Your Plan</span>
+                <strong class="text-white num">${formatINR(m.efMonthly)}/mo</strong>
+                <span class="text-[10px] text-amber-300 block num">${escapeHtml(m.efMonthsLabel)}</span>
+              </div>
+              <div class="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+                <span class="text-slate-400 block text-[11px]">Suggested Max</span>
+                <strong class="text-emerald-300 num">${formatINR(m.efSuggestedMax)}/mo</strong>
+                <span class="text-[10px] text-slate-500 block num">${escapeHtml(m.efMaxMonthsLabel)}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Opportunity Fund Card -->
+          <div class="bg-slate-950 border border-cyan-500/30 rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 text-[11px] font-semibold">Dry Powder &amp; Market Dips</span>
+                <h3 class="text-base font-bold text-white mt-1.5">Opportunity Fund</h3>
+              </div>
+              <div class="text-right">
+                <span class="text-[11px] text-slate-400 block">Time to Complete</span>
+                <strong class="text-sm font-extrabold text-cyan-300 num">${escapeHtml(m.ofMonthsLabel)}</strong>
+              </div>
+            </div>
+
+            <div class="flex items-baseline justify-between text-xs">
+              <span class="text-slate-300">Initial / Current: <strong class="text-white text-sm num">${formatINR(m.ofInitial)}</strong></span>
+              <span class="text-slate-400">Target: <strong class="text-slate-200 num">${formatINR(m.ofTarget)}</strong> (${ofPct}%)</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden">
+              <div class="h-full bg-cyan-400" style="width: ${ofPct}%;"></div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-xs pt-1">
+              <div class="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+                <span class="text-slate-400 block text-[11px]">Suggested Min</span>
+                <strong class="text-slate-200 num">${formatINR(m.ofSuggestedMin)}/mo</strong>
+                <span class="text-[10px] text-slate-500 block num">${escapeHtml(m.ofMinMonthsLabel)}</span>
+              </div>
+              <div class="bg-slate-900 rounded-xl p-2.5 border border-cyan-500/30">
+                <span class="text-cyan-300 block text-[11px]">Your Plan</span>
+                <strong class="text-white num">${formatINR(m.ofMonthly)}/mo</strong>
+                <span class="text-[10px] text-cyan-300 block num">${escapeHtml(m.ofMonthsLabel)}</span>
+              </div>
+              <div class="bg-slate-900 rounded-xl p-2.5 border border-slate-800">
+                <span class="text-slate-400 block text-[11px]">Suggested Max</span>
+                <strong class="text-emerald-300 num">${formatINR(m.ofSuggestedMax)}/mo</strong>
+                <span class="text-[10px] text-slate-500 block num">${escapeHtml(m.ofMaxMonthsLabel)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderKPIs(m) {
+        document.getElementById("kpi-liquid-cash").textContent = formatINR(m.liquidCash);
+        document.getElementById("kpi-liquid-sub").textContent = `${state.accounts.length} account(s) • Cash & Bank`;
+
+        document.getElementById("kpi-monthly-inflow").textContent = formatINR(m.monthlyInflow);
+        document.getElementById("kpi-inflow-sub").textContent = `Salary ${formatINR(state.monthlySalary)} + Other ${formatINR(state.otherMonthlyInflow)}`;
+
+        document.getElementById("kpi-commitments").textContent = formatINR(m.fixedCommitments);
+        document.getElementById("kpi-commitments-sub").textContent = `Bills/EMIs ${formatINR(m.totalEmis + m.totalBilledCc)} • SIP/Gold ${formatINR(m.activeSipsMonthly + m.goldMonthly)} • Funds ${formatINR(m.efMonthly + m.ofMonthly)}`;
+
+        const safeEl = document.getElementById("kpi-safe-to-spend");
+        safeEl.textContent = formatINR(m.maxLooseExpenses);
+        safeEl.className = "text-2xl font-extrabold num mt-2 " + (m.maxLooseExpenses > 0 ? "text-emerald-300" : "text-rose-400");
+
+        document.getElementById("kpi-locked-receivables-sub").textContent = `Tolerance Cap (${m.tolerancePct}%): ${formatINR(m.allowedLooseExpenses)} • Lent: ${formatINR(m.lockedReceivables)}`;
+      }
+
+      function renderOptimization(m) {
+        document.getElementById("opt-header-liquid").textContent = formatINR(m.liquidCash);
+        document.getElementById("opt-lent-amount").textContent = formatINR(m.lockedReceivables);
+
+        const barEl = document.getElementById("opt-stacked-bar");
+        const gridEl = document.getElementById("opt-tiers-grid");
+        barEl.innerHTML = "";
+        gridEl.innerHTML = "";
+
+        const total = m.liquidCash > 0 ? m.liquidCash : 1;
+        let mappedPct = 0;
+
+        m.tiers.forEach((t, idx) => {
+          const pct = m.liquidCash > 0 ? (t.amount / total) * 100 : (idx === 0 ? 100 : 0);
+          if (idx < 4) mappedPct += pct;
+
+          const seg = document.createElement("div");
+          seg.style.width = `${Math.max(0, pct).toFixed(2)}%`;
+          seg.style.backgroundColor = t.color;
+          seg.title = `${t.title}: ${formatINR(t.amount)} (${pct.toFixed(1)}%)`;
+          barEl.appendChild(seg);
+
+          const card = document.createElement("div");
+          card.className = "bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between gap-2";
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${t.color}"></span>
+                <span>${escapeHtml(t.title)}</span>
+              </div>
+              <div class="text-lg font-extrabold text-white num mt-1.5">${formatINR(t.amount)}</div>
+              <p class="text-[11px] text-slate-400 mt-1 leading-relaxed">${escapeHtml(t.advice)}</p>
+            </div>
+            <div class="text-[11px] text-slate-400 num pt-1 border-t border-slate-800/70">
+              Share: ${m.liquidCash > 0 ? pct.toFixed(1) : "0.0"}%
+            </div>
+          `;
+          gridEl.appendChild(card);
+        });
+
+        document.getElementById("opt-bar-summary").textContent =
+          m.liquidCash > 0 ? `Surplus Equity: ${formatINR(m.tiers[4].amount)}` : "No liquid cash yet";
+      }
+
+      function renderTrajectoryChart(m) {
+        const svg = document.getElementById("cash-trajectory-svg");
+        const readout = document.getElementById("trajectory-tooltip-readout");
+        const statsRow = document.getElementById("trajectory-stats-row");
+        if (!svg) return;
+
+        const now = new Date();
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const todayDay = now.getDate();
+
+        // Build daily events map (day 1..daysInMonth)
+        const dayEvents = {};
+        const dayDeltas = {};
+        for (let d = 1; d <= daysInMonth; d++) {
+          dayEvents[d] = [];
+          dayDeltas[d] = 0;
+        }
+
+        if (state.salaryDay >= 1 && state.salaryDay <= daysInMonth && m.monthlyInflow > 0) {
+          dayDeltas[state.salaryDay] += m.monthlyInflow;
+          dayEvents[state.salaryDay].push(`+${formatINR(m.monthlyInflow)} Salary/Inflow`);
+        }
+
+        state.emis.forEach((e) => {
+          const d = Number(e.debitDay);
+          if (d >= 1 && d <= daysInMonth) {
+            dayDeltas[d] -= Number(e.amount) || 0;
+            dayEvents[d].push(`-${formatINR(e.amount)} EMI: ${e.name}`);
+          }
+        });
+
+        state.cards.forEach((c) => {
+          const d = Number(c.dueDay);
+          const cardEmis = Array.isArray(c.cardEmis) ? c.cardEmis : [];
+          const activeCardEmiTotal = cardEmis.reduce((s, item) => s + ((Number(item.remainingMonths) || 0) > 0 ? (Number(item.amount) || 0) : 0), 0);
+          const totalCardDueNextMonth = (Number(c.billedDue) || 0) + activeCardEmiTotal;
+          if (d >= 1 && d <= daysInMonth && totalCardDueNextMonth > 0) {
+            dayDeltas[d] -= totalCardDueNextMonth;
+            dayEvents[d].push(`-${formatINR(totalCardDueNextMonth)} CC Bill + Card EMI: ${c.variant}`);
+          }
+        });
+
+        state.investments.forEach((inv) => {
+          const d = Number(inv.day);
+          if (!inv.paused && (inv.type === "Monthly SIP" || inv.type === "Gold Purchase Fund") && d >= 1 && d <= daysInMonth) {
+            dayDeltas[d] -= Number(inv.amount) || 0;
+            dayEvents[d].push(`-${formatINR(inv.amount)} ${inv.type}: ${inv.name}`);
+          }
+        });
+
+        state.friendRecords.forEach((fr) => {
+          const d = Number(fr.dueDay);
+          if (!fr.settled && d >= 1 && d <= daysInMonth) {
+            if (fr.direction === "lent") {
+              dayDeltas[d] += Number(fr.amount) || 0;
+              dayEvents[d].push(`+${formatINR(fr.amount)} Expected Back: ${fr.name}`);
+            } else {
+              dayDeltas[d] -= Number(fr.amount) || 0;
+              dayEvents[d].push(`-${formatINR(fr.amount)} Debt Due: ${fr.name}`);
+            }
+          }
+        });
+
+        // Anchor current liquidCash on todayDay, walk backward to Day 1 and forward to daysInMonth
+        const balances = {};
+        balances[todayDay] = m.liquidCash;
+        for (let d = todayDay - 1; d >= 1; d--) {
+          balances[d] = Math.max(0, balances[d + 1] - dayDeltas[d + 1]);
+        }
+        for (let d = todayDay + 1; d <= daysInMonth; d++) {
+          balances[d] = balances[d - 1] + dayDeltas[d];
+        }
+
+        const values = [];
+        for (let d = 1; d <= daysInMonth; d++) values.push(balances[d]);
+
+        const minVal = Math.min(0, ...values);
+        const maxVal = Math.max(10000, ...values);
+        const span = Math.max(1, maxVal - minVal);
+
+        const width = 920;
+        const height = 270;
+        const padLeft = 72;
+        const padRight = 24;
+        const padTop = 24;
+        const padBottom = 42;
+        const plotW = width - padLeft - padRight;
+        const plotH = height - padTop - padBottom;
+
+        function xPos(day) {
+          return padLeft + ((day - 1) / Math.max(1, daysInMonth - 1)) * plotW;
+        }
+        function yPos(val) {
+          return padTop + (1 - (val - minVal) / span) * plotH;
+        }
+
+        let parts = [];
+        // Horizontal grid lines & Y-axis labels
+        for (let i = 0; i <= 4; i++) {
+          const ratio = i / 4;
+          const val = minVal + (1 - ratio) * span;
+          const y = padTop + ratio * plotH;
+          parts.push(`<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#1e293b" stroke-width="1" />`);
+          const labelVal = Math.abs(val) >= 100000
+            ? "₹" + (val / 100000).toFixed(1) + "L"
+            : "₹" + Math.round(val / 1000) + "k";
+          parts.push(`<text x="${padLeft - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">${labelVal}</text>`);
+        }
+
+        // X-axis day ticks & Today vertical marker
+        const todayX = xPos(todayDay);
+        parts.push(`<line x1="${todayX.toFixed(1)}" y1="${padTop}" x2="${todayX.toFixed(1)}" y2="${padTop + plotH}" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="4 4" />`);
+        parts.push(`<text x="${todayX.toFixed(1)}" y="${padTop - 7}" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">Today (Day ${todayDay})</text>`);
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          if (d === 1 || d % 5 === 0 || d === daysInMonth || d === todayDay) {
+            const x = xPos(d);
+            parts.push(`<text x="${x.toFixed(1)}" y="${height - 14}" text-anchor="middle" fill="${d === todayDay ? '#38bdf8' : '#94a3b8'}" font-size="11" font-family="JetBrains Mono">${d}</text>`);
+          }
+        }
+
+        parts.push(`<text x="${(padLeft + plotW / 2).toFixed(1)}" y="${height - 2}" text-anchor="middle" fill="#64748b" font-size="11">Days of Month (1–${daysInMonth})</text>`);
+
+        // Line path & area fill
+        const pts = [];
+        for (let d = 1; d <= daysInMonth; d++) {
+          pts.push(`${xPos(d).toFixed(1)},${yPos(balances[d]).toFixed(1)}`);
+        }
+        const areaPath = `M ${xPos(1).toFixed(1)},${(padTop + plotH).toFixed(1)} L ${pts.join(" L ")} L ${xPos(daysInMonth).toFixed(1)},${(padTop + plotH).toFixed(1)} Z`;
+        parts.push(`<path d="${areaPath}" fill="rgba(16, 185, 129, 0.14)" />`);
+        parts.push(`<polyline fill="none" stroke="#10b981" stroke-width="2.5" points="${pts.join(" ")}" />`);
+
+        // Interactive points for each day
+        for (let d = 1; d <= daysInMonth; d++) {
+          const cx = xPos(d);
+          const cy = yPos(balances[d]);
+          const hasEv = dayEvents[d].length > 0;
+          const r = d === todayDay ? 5.5 : (hasEv ? 4 : 2.5);
+          const fill = d === todayDay ? "#38bdf8" : (hasEv ? "#f59e0b" : "#10b981");
+          parts.push(`<circle class="traj-dot cursor-pointer" data-day="${d}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="${fill}" />`);
+          // Invisible wider hover target
+          parts.push(`<rect class="traj-hit cursor-pointer" data-day="${d}" x="${(cx - plotW / daysInMonth / 2).toFixed(1)}" y="${padTop}" width="${(plotW / daysInMonth).toFixed(1)}" height="${plotH}" fill="transparent" />`);
+        }
+
+        svg.innerHTML = parts.join("");
+
+        // Attach hover/click listeners for trajectory inspection
+        svg.querySelectorAll(".traj-hit, .traj-dot").forEach((el) => {
+          const handler = () => {
+            const d = Number(el.getAttribute("data-day"));
+            const evText = dayEvents[d] && dayEvents[d].length > 0 ? " • " + dayEvents[d].join(" | ") : " • No scheduled outflow/inflow";
+            if (readout) {
+              readout.textContent = `Day ${d}: ${formatINR(balances[d])}${evText}`;
+            }
+          };
+          el.addEventListener("mouseenter", handler);
+          el.addEventListener("click", handler);
+        });
+
+        let lowDay = 1;
+        let highDay = 1;
+        for (let d = 2; d <= daysInMonth; d++) {
+          if (balances[d] < balances[lowDay]) lowDay = d;
+          if (balances[d] > balances[highDay]) highDay = d;
+        }
+        if (statsRow) {
+          statsRow.innerHTML = `
+            <span>Today (Day ${todayDay}): <strong class="text-sky-300 num">${formatINR(balances[todayDay])}</strong></span>
+            <span>Peak Day: <strong class="text-emerald-300 num">Day ${highDay} (${formatINR(balances[highDay])})</strong></span>
+            <span>Lowest Day: <strong class="text-amber-300 num">Day ${lowDay} (${formatINR(balances[lowDay])})</strong></span>
+            <span>Month-End (Day ${daysInMonth}): <strong class="text-white num">${formatINR(balances[daysInMonth])}</strong></span>
+          `;
+        }
+      }
+
+      function renderAccounts() {
+        const container = document.getElementById("accounts-container");
+        container.innerHTML = "";
+        if (state.accounts.length === 0) {
+          container.innerHTML = '<p class="text-xs text-slate-400 col-span-full">No accounts added yet. Use the form above to add a bank or cash account.</p>';
+          return;
+        }
+        state.accounts.forEach((acc) => {
+          const card = document.createElement("div");
+          card.className = "bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3";
+          card.innerHTML = `
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-sm font-bold text-white">${escapeHtml(acc.label)}</div>
+                  <div class="text-xs text-slate-400">${escapeHtml(acc.bank)}</div>
+                </div>
+                <button type="button" data-del-acc="${acc.id}" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold cursor-pointer">
+                  Delete
+                </button>
+              </div>
+              <div class="text-xl font-extrabold text-sky-300 num mt-3">${formatINR(acc.balance)}</div>
+            </div>
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-800/80">
+              <input type="number" min="0" step="1" value="${Number(acc.balance) || 0}" id="edit-bal-${acc.id}" class="w-full px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white num" />
+              <button type="button" data-save-bal="${acc.id}" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-emerald-300 shrink-0 cursor-pointer">
+                Update
+              </button>
+            </div>
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      function renderCards() {
+        const container = document.getElementById("cards-container");
+        container.innerHTML = "";
+        if (state.cards.length === 0) {
+          container.innerHTML = '<p class="text-xs text-slate-400">No credit cards added yet.</p>';
+          return;
+        }
+
+        const todayDay = new Date().getDate();
+        state.cards.forEach((c) => {
+          const cardEmis = Array.isArray(c.cardEmis) ? c.cardEmis : [];
+          const activeCardEmis = cardEmis.filter((item) => (Number(item.remainingMonths) || 0) > 0);
+          const nextMonthCardEmiSum = activeCardEmis.reduce((s, item) => s + (Number(item.amount) || 0), 0);
+          const billed = Number(c.billedDue) || 0;
+          const totalNextBill = billed + nextMonthCardEmiSum;
+          const unbilled = Number(c.unbilledSpend) || 0;
+          const limit = Math.max(1, Number(c.limit) || 1);
+          const utilPct = Math.min(100, Math.round(((totalNextBill + unbilled) / limit) * 100));
+
+          // Approx interest-free float window if swiped today relative to billDay + 20 days
+          const daysToBill = c.billDay >= todayDay ? c.billDay - todayDay : (30 - todayDay + c.billDay);
+          const estFloatDays = daysToBill + 20;
+
+          const emiListHtml = activeCardEmis.length > 0
+            ? `
+              <div class="pt-2 border-t border-slate-800/80 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-semibold text-indigo-300">
+                  <span>Active Card EMIs (Added to Next Month Bill)</span>
+                  <span class="num">+${formatINR(nextMonthCardEmiSum)}/mo</span>
+                </div>
+                ${activeCardEmis.map((item) => `
+                  <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 text-xs">
+                    <div>
+                      <span class="font-semibold text-slate-100">${escapeHtml(item.title)}</span>
+                      <span class="text-slate-400 num ml-1.5">${formatINR(item.amount)}/mo • <strong class="text-amber-300">${item.remainingMonths}</strong> payment(s) left</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-step-cc-emi="${c.id}:${item.id}" class="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[11px] font-semibold cursor-pointer">
+                        -1 Paid
+                      </button>
+                      <button type="button" data-del-cc-emi="${c.id}:${item.id}" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[11px] font-semibold cursor-pointer">
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            `
+            : "";
+
+          const row = document.createElement("div");
+          row.className = "bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2.5";
+          row.innerHTML = `
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-sm font-bold text-white">${escapeHtml(c.bank)} — ${escapeHtml(c.variant)}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 text-[11px] font-medium">${escapeHtml(c.network)}</span>
+                </div>
+                <div class="text-xs text-slate-400 mt-0.5">
+                  Bill Day: <strong class="text-slate-200 num">${c.billDay}</strong> • Due Day: <strong class="text-amber-300 num">${c.dueDay}</strong> • Est. Float: <strong class="text-emerald-300 num">~${estFloatDays}d</strong>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-add-cc-emi="${c.id}" class="px-2.5 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 text-indigo-200 text-xs font-semibold cursor-pointer">
+                  + Card EMI
+                </button>
+                ${totalNextBill > 0 ? `<button type="button" data-pay-cc="${c.id}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">Pay Bill (${formatINR(totalNextBill)})</button>` : ""}
+                <button type="button" data-del-cc="${c.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold cursor-pointer">Delete</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-xs pt-1">
+              <div class="bg-slate-900 rounded-xl p-2 border border-slate-800/80">
+                <span class="text-slate-400 block">Next Month Bill</span>
+                <strong class="text-rose-300 num text-sm">${formatINR(totalNextBill)}</strong>
+                ${nextMonthCardEmiSum > 0 ? `<span class="text-[10px] text-indigo-300 block num">Incl. ${formatINR(nextMonthCardEmiSum)} EMI</span>` : ""}
+              </div>
+              <div class="bg-slate-900 rounded-xl p-2 border border-slate-800/80">
+                <span class="text-slate-400 block">Unbilled Spend</span>
+                <strong class="text-slate-200 num text-sm">${formatINR(unbilled)}</strong>
+              </div>
+              <div class="bg-slate-900 rounded-xl p-2 border border-slate-800/80">
+                <span class="text-slate-400 block">Utilization (${utilPct}%)</span>
+                <strong class="text-sky-300 num text-sm">${formatINR(limit)}</strong>
+              </div>
+            </div>
+            ${emiListHtml}
+          `;
+          container.appendChild(row);
+        });
+      }
+
+      function renderEmis() {
+        const container = document.getElementById("emis-container");
+        container.innerHTML = "";
+        if (state.emis.length === 0) {
+          container.innerHTML = '<p class="text-xs text-slate-400">No monthly EMIs added yet.</p>';
+          return;
+        }
+
+        state.emis.forEach((emi) => {
+          const acc = state.accounts.find((a) => a.id === emi.accountId);
+          const accBal = acc ? Number(acc.balance) || 0 : 0;
+          const emiAmt = Number(emi.amount) || 0;
+          const isCovered = acc && accBal >= emiAmt;
+
+          const row = document.createElement("div");
+          row.className = "bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col gap-2";
+          row.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-sm font-bold text-white">${escapeHtml(emi.name)}</div>
+                <div class="text-xs text-slate-400">
+                  Debit Day: <strong class="text-slate-200 num">${emi.debitDay}</strong> • <strong class="num">${emi.monthsLeft}</strong> mos left
+                </div>
+              </div>
+              <button type="button" data-del-emi="${emi.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold cursor-pointer">
+                Delete
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span class="text-base font-extrabold text-rose-300 num">${formatINR(emiAmt)}/mo</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${isCovered ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'}">
+                ${acc ? `${escapeHtml(acc.label)}: ${isCovered ? 'Balance OK' : 'Low Balance'}` : 'Account Missing'}
+              </span>
+            </div>
+          `;
+          container.appendChild(row);
+        });
+      }
+
+      function renderInvestments() {
+        const container = document.getElementById("investments-container");
+        container.innerHTML = "";
+        if (state.investments.length === 0) {
+          container.innerHTML = '<p class="text-xs text-slate-400 col-span-full">No investments added yet.</p>';
+          return;
+        }
+
+        const rate = Math.max(1, Number(state.goldRatePerGram) || 7800);
+
+        state.investments.forEach((inv) => {
+          let extraHtml = "";
+          if (inv.type === "Monthly SIP") {
+            extraHtml = `
+              <div class="text-xs text-slate-400 mt-1">
+                Monthly SIP: <strong class="text-violet-300 num">${formatINR(inv.amount)}</strong> • Debit Day: <strong class="num">${inv.day}</strong>
+              </div>
+              <div class="mt-2">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${inv.paused ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'}">
+                  ${inv.paused ? 'Paused' : 'Active'}
+                </span>
+              </div>
+            `;
+          } else if (inv.type === "Equity Fund") {
+            extraHtml = `
+              <div class="text-xs text-slate-400 mt-1">
+                Current Corpus: <strong class="text-emerald-300 num">${formatINR(inv.amount)}</strong> • Review Day: <strong class="num">${inv.day}</strong>
+              </div>
+            `;
+          } else {
+            const savedGrams = ((Number(inv.savedAmount) || 0) / rate).toFixed(2);
+            const targetGrams = Number(inv.targetGrams) || 0;
+            extraHtml = `
+              <div class="text-xs text-slate-400 mt-1">
+                Monthly Fund: <strong class="text-amber-300 num">${formatINR(inv.amount)}</strong> • Saved: <strong class="text-white num">${formatINR(inv.savedAmount)}</strong> (~<strong class="text-amber-300 num">${savedGrams}g</strong>)
+              </div>
+              <div class="text-[11px] text-amber-200/90 mt-1 num">
+                Target: ${targetGrams > 0 ? `${targetGrams}g (~${formatINR(targetGrams * rate)})` : "Open-ended 24K Gold"}
+              </div>
+            `;
+          }
+
+          const card = document.createElement("div");
+          card.className = "bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3";
+          card.innerHTML = `
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 text-[11px] font-semibold">${escapeHtml(inv.type)}</span>
+                  <div class="text-sm font-bold text-white mt-1.5">${escapeHtml(inv.name)}</div>
+                </div>
+                <button type="button" data-del-inv="${inv.id}" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold cursor-pointer">
+                  Delete
+                </button>
+              </div>
+              ${extraHtml}
+            </div>
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-800/80">
+              ${inv.type === "Monthly SIP" ? `
+                <button type="button" data-toggle-sip="${inv.id}" class="px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/30 text-violet-200 text-xs font-semibold cursor-pointer">
+                  ${inv.paused ? "Resume SIP" : "Pause SIP"}
+                </button>
+              ` : ""}
+            </div>
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      function renderFriendRecords() {
+        const container = document.getElementById("friend-records-container");
+        const tabLent = document.getElementById("tab-btn-lent");
+        const tabBorrowed = document.getElementById("tab-btn-borrowed");
+
+        if (state.activeFriendTab === "lent") {
+          tabLent.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-300 cursor-pointer";
+          tabBorrowed.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white cursor-pointer";
+        } else {
+          tabBorrowed.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-500/20 text-rose-300 cursor-pointer";
+          tabLent.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white cursor-pointer";
+        }
+
+        const filtered = state.friendRecords.filter((r) => r.direction === state.activeFriendTab);
+        container.innerHTML = "";
+
+        if (filtered.length === 0) {
+          container.innerHTML = `<p class="text-xs text-slate-400">No ${state.activeFriendTab === "lent" ? "lent receivables" : "borrowed debt"} records yet.</p>`;
+          return;
+        }
+
+        filtered.forEach((rec) => {
+          const row = document.createElement("div");
+          row.className = "bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+          const statusTag = rec.settled
+            ? '<span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-[11px] font-semibold">Settled</span>'
+            : (rec.direction === "lent"
+              ? '<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 text-[11px] font-semibold">Locked Receivable</span>'
+              : '<span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 text-[11px] font-semibold">Payable Debt</span>');
+
+          row.innerHTML = `
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-bold text-white">${escapeHtml(rec.name)}</span>
+                ${statusTag}
+              </div>
+              <div class="text-xs text-slate-400 mt-1">
+                Amount: <strong class="text-white num">${formatINR(rec.amount)}</strong> • Expected/Due Day: <strong class="num">${rec.dueDay}</strong>
+                ${rec.direction === "borrowed" ? ` • Interest: <strong class="num">${rec.interest || 0}%</strong>` : ""}
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${!rec.settled && rec.direction === "lent" ? `
+                <button type="button" data-repay-fr="${rec.id}" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
+                  Record Repayment
+                </button>
+              ` : ""}
+              ${!rec.settled && rec.direction === "borrowed" ? `
+                <button type="button" data-settle-fr="${rec.id}" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-200 text-xs font-semibold cursor-pointer">
+                  Mark Settled
+                </button>
+              ` : ""}
+              <button type="button" data-del-fr="${rec.id}" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-semibold cursor-pointer">
+                Delete
+              </button>
+            </div>
+          `;
+          container.appendChild(row);
+        });
+      }
+
+      function renderRecentLogs() {
+        const box = document.getElementById("recent-qtx-list");
+        if (!box) return;
+        box.innerHTML = "";
+        state.recentLogs.slice(0, 6).forEach((lg) => {
+          const pill = document.createElement("span");
+          const isInc = lg.type === "income";
+          pill.className = `px-3 py-1 rounded-xl border ${isInc ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300" : "bg-slate-950 border-slate-800 text-slate-300"}`;
+          pill.textContent = `${isInc ? "+" : "-"}${formatINR(lg.amount)} • ${lg.title} (${lg.accountName})`;
+          box.appendChild(pill);
+        });
+      }
+
+      function renderAll() {
+        syncAccountSelects();
+        const m = computeMetrics();
+        renderSalarySection();
+        renderKPIs(m);
+        renderLooseToleranceSection(m);
+        renderFundsSection(m);
+        renderOptimization(m);
+        renderTrajectoryChart(m);
+        renderAccounts();
+        renderCards();
+        renderEmis();
+        renderInvestments();
+        renderFriendRecords();
+        renderRecentLogs();
+      }
+
+      // =====================================================================
+      // 6. REPAYMENT MODAL LOGIC
+      // =====================================================================
+      function openRepaymentModal(recordId) {
+        const rec = state.friendRecords.find((r) => r.id === recordId);
+        if (!rec) return;
+        pendingRepayId = recordId;
+        syncAccountSelects();
+        document.getElementById("repay-modal-title").textContent = `Repayment from ${rec.name}`;
+        document.getElementById("repay-modal-desc").textContent = `Outstanding lent balance: ${formatINR(rec.amount)}. Enter full or partial repayment to credit into liquid cash.`;
+        document.getElementById("repay-modal-amount").value = Number(rec.amount) || 0;
+        document.getElementById("repay-modal-backdrop").classList.remove("hidden");
+      }
+
+      function closeRepaymentModal() {
+        pendingRepayId = null;
+        document.getElementById("repay-modal-backdrop").classList.add("hidden");
+      }
+
+      // =====================================================================
+      // 7. EVENT BINDINGS (FORMS, TABS, PERSISTENCE & DELEGATED ACTIONS)
+      // =====================================================================
+      function bindEvents() {
+        // Toggle header data/export utility actions visibility on click
+        const dataActionsBtn = document.getElementById("btn-toggle-data-actions");
+        const dataActionsPanel = document.getElementById("data-actions-panel");
+        const dataActionsChevron = document.getElementById("data-actions-chevron");
+        if (dataActionsBtn && dataActionsPanel) {
+          dataActionsBtn.addEventListener("click", () => {
+            const isHidden = dataActionsPanel.classList.toggle("hidden");
+            dataActionsPanel.classList.toggle("flex", !isHidden);
+            dataActionsBtn.setAttribute("aria-expanded", String(!isHidden));
+            if (dataActionsChevron) {
+              dataActionsChevron.textContent = isHidden ? "▾" : "▴";
+            }
+          });
+        }
+
+        // Footer quick toggle that opens the header data/export drawer and scrolls into view
+        const footerToggleTools = document.getElementById("footer-btn-toggle-tools");
+        if (footerToggleTools && dataActionsPanel) {
+          footerToggleTools.addEventListener("click", () => {
+            dataActionsPanel.classList.remove("hidden");
+            dataActionsPanel.classList.add("flex");
+            if (dataActionsBtn) dataActionsBtn.setAttribute("aria-expanded", "true");
+            if (dataActionsChevron) dataActionsChevron.textContent = "▴";
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+        }
+
+        // Toggle input forms visibility only when their Add button is clicked
+        document.querySelectorAll("button[data-target-form]").forEach((toggleBtn) => {
+          if (!toggleBtn.hasAttribute("data-default-label")) {
+            toggleBtn.setAttribute("data-default-label", toggleBtn.textContent.trim());
+          }
+          toggleBtn.addEventListener("click", () => {
+            const formId = toggleBtn.getAttribute("data-target-form");
+            const formEl = document.getElementById(formId);
+            if (!formEl) return;
+            const isNowHidden = formEl.classList.toggle("hidden");
+            if (isNowHidden) {
+              formEl.classList.remove("grid");
+              toggleBtn.textContent = toggleBtn.getAttribute("data-default-label");
+            } else {
+              formEl.classList.add("grid");
+              toggleBtn.textContent = "Close Form";
+            }
+          });
+        });
+
+        // Section 1: Next-Month Salary Form
+        document.getElementById("form-salary").addEventListener("submit", (e) => {
+          e.preventDefault();
+          state.monthlySalary = Math.max(0, Number(document.getElementById("sal-input-base").value) || 0);
+          state.otherMonthlyInflow = Math.max(0, Number(document.getElementById("sal-input-other").value) || 0);
+          state.salaryDay = Math.min(31, Math.max(1, Number(document.getElementById("sal-input-day").value) || 1));
+          saveState(state, true);
+          renderAll();
+        });
+
+        // Loose Expense Tolerance Slider
+        document.getElementById("loose-tolerance-slider").addEventListener("input", (e) => {
+          state.looseTolerancePct = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+          saveState(state, false);
+          const m = computeMetrics();
+          renderKPIs(m);
+          renderLooseToleranceSection(m);
+          renderOptimization(m);
+        });
+
+        // Emergency Fund & Opportunity Fund Settings Form
+        document.getElementById("form-fund-settings").addEventListener("submit", (e) => {
+          e.preventDefault();
+          state.emergencyFund = {
+            initialBalance: Math.max(0, Number(document.getElementById("ef-init-bal").value) || 0),
+            targetMonths: Math.min(24, Math.max(1, Number(document.getElementById("ef-target-months").value) || 6)),
+            monthlyContribution: Math.max(0, Number(document.getElementById("ef-monthly-contrib").value) || 0)
+          };
+          state.opportunityFund = {
+            initialBalance: Math.max(0, Number(document.getElementById("of-init-bal").value) || 0),
+            targetCorpus: Math.max(1000, Number(document.getElementById("of-target-corpus").value) || 150000),
+            monthlyContribution: Math.max(0, Number(document.getElementById("of-monthly-contrib").value) || 0)
+          };
+          saveState(state, true);
+          renderAll();
+        });
+
+        // Quick Provision: Contribute Money Directly to Emergency or Opportunity Fund
+        document.getElementById("form-fund-contribute").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const fundType = document.getElementById("fc-fund-type").value;
+          const amount = Math.max(1, Number(document.getElementById("fc-amount").value) || 0);
+          const accId = document.getElementById("fc-account").value;
+          if (amount <= 0) return;
+
+          if (accId) {
+            const acc = state.accounts.find((a) => a.id === accId);
+            if (acc) {
+              acc.balance = Math.max(0, (Number(acc.balance) || 0) - amount);
+            }
+          }
+
+          if (fundType === "emergency") {
+            state.emergencyFund.initialBalance = (Number(state.emergencyFund.initialBalance) || 0) + amount;
+          } else {
+            state.opportunityFund.initialBalance = (Number(state.opportunityFund.initialBalance) || 0) + amount;
+          }
+
+          saveState(state, true);
+          e.target.reset();
+          renderAll();
+          showToast(`Added ${formatINR(amount)} to ${fundType === "emergency" ? "Emergency Fund" : "Opportunity Fund"}`);
+        });
+
+        // Persistence bar buttons
+        document.getElementById("btn-load-demo").addEventListener("click", () => {
+          state = getDemoState();
+          saveState(state, false);
+          renderAll();
+          showToast("Demo data loaded");
+        });
+
+        document.getElementById("btn-clear-all").addEventListener("click", () => {
+          state = getEmptyState();
+          saveState(state, false);
+          renderAll();
+          showToast("Cleared all entries");
+        });
+
+        document.getElementById("btn-export-json").addEventListener("click", () => {
+          handleExportJson();
+        });
+
+        document.getElementById("btn-export-excel").addEventListener("click", () => {
+          handleExportExcel();
+        });
+
+        document.getElementById("btn-share-summary").addEventListener("click", () => {
+          handleShareSummary();
+        });
+
+        document.getElementById("share-modal-close").addEventListener("click", closeShareSummaryModal);
+        document.getElementById("btn-share-native-again").addEventListener("click", async () => {
+          const text = document.getElementById("share-summary-textarea").value || "";
+          if (typeof navigator.share === "function") {
+            try {
+              await navigator.share({ title: "RupeeFlow Pro — Cash-Flow Summary", text });
+              showToast("Summary shared");
+              return;
+            } catch (err) {
+              if (err && err.name === "AbortError") return;
+            }
+          }
+          showToast("Native share sheet unavailable on this device");
+        });
+
+        document.getElementById("btn-copy-summary").addEventListener("click", () => {
+          const text = document.getElementById("share-summary-textarea").value || "";
+          const copied = copyTextReliable(text);
+          showToast(copied ? "Summary copied to clipboard" : "Select text to copy");
+        });
+
+        document.getElementById("btn-download-summary-txt").addEventListener("click", () => {
+          const text = document.getElementById("share-summary-textarea").value || "";
+          const stamp = new Date().toISOString().slice(0, 10);
+          downloadTextFile(`rupeeflow-summary-${stamp}.txt`, text, "text/plain;charset=utf-8");
+          showToast("Downloaded .TXT summary");
+        });
+
+        const fileInput = document.getElementById("import-file-input");
+        document.getElementById("btn-import-json").addEventListener("click", () => {
+          fileInput.value = "";
+          fileInput.click();
+        });
+
+        fileInput.addEventListener("change", (ev) => {
+          const file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(String(reader.result || "{}"));
+              if (!parsed || !Array.isArray(parsed.accounts)) {
+                showToast("Invalid RupeeFlow JSON structure");
+                return;
+              }
+              state = { ...getEmptyState(), ...parsed };
+              saveState(state, false);
+              renderAll();
+              showToast("Imported JSON backup successfully");
+            } catch (err) {
+              console.error("Import parse error:", err);
+              showToast("Invalid JSON file");
+            }
+          };
+          reader.readAsText(file);
+        });
+
+        // Quick Log Expense / Salary Inflow
+        document.getElementById("form-quick-tx").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const type = document.getElementById("qtx-type").value;
+          readAsText(file);
+        });
+
+        // Section 7 (End): Quick Log Expense
+        document.getElementById("form-quick-tx").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const title = document.getElementById("qtx-title").value.trim();
+          const amount = Number(document.getElementById("qtx-amount").value) || 0;
+          const accId = document.getElementById("qtx-account").value;
+          if (!title || amount <= 0) return;
+
+          const acc = state.accounts.find((a) => a.id === accId);
+          if (!acc) {
+            showToast("Please add an account first");
+            return;
+          }
+
+          acc.balance = Math.max(0, (Number(acc.balance) || 0) - amount);
+
+          state.recentLogs.unshift({
+            id: uid("log"),
+            type: "expense",
+            title,
+            amount,
+            accountName: acc.label
+          });
+
+          saveState(state, true);
+          e.target.reset();
+          renderAll();
+        });
+
+        // Section 1: Add Bank / Cash Account
+        document.getElementById("form-account").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const bank = document.getElementById("acc-bank").value;
+          const label = document.getElementById("acc-label").value.trim();
+          const balance = Math.max(0, Number(document.getElementById("acc-balance").value) || 0);
+          if (!label) return;
+
+          state.accounts.push({
+            id: uid("acc"),
+            bank,
+            label,
+            balance
+          });
+          saveState(state, true);
+          e.target.reset();
+          renderAll();
+        });
+
+        // Section 2: Cascading Credit Card Dropdowns & Form
+        document.getElementById("cc-bank").addEventListener("change", populateCardVariants);
+        document.getElementById("cc-variant").addEventListener("change", toggleCustomVariantField);
+
+        document.getElementById("form-card").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const bank = document.getElementById("cc-bank").value;
+          let variant = document.getElementById("cc-variant").value;
+          if (variant === "__CUSTOM__") {
+            variant = document.getElementById("cc-custom-variant").value.trim() || "Custom Card";
+          }
+          const network = document.getElementById("cc-network").value;
+          const billDay = Math.min(31, Math.max(1, Number(document.getElementById("cc-bill-day").value) || 15));
+          const dueDay = Math.min(31, Math.max(1, Number(document.getElementById("cc-due-day").value) || 4));
+          const billedDue = Math.max(0, Number(document.getElementById("cc-billed").value) || 0);
+          const unbilledSpend = Math.max(0, Number(document.getElementById("cc-unbilled").value) || 0);
+          const limit = Math.max(1000, Number(document.getElementById("cc-limit").value) || 100000);
+
+          state.cards.push({
+            id: uid("cc"),
+            bank,
+            variant,
+            network,
+            billDay,
+            dueDay,
+            billedDue,
+            unbilledSpend,
+            limit,
+            cardEmis: []
+          });
+          saveState(state, true);
+          e.target.reset();
+          document.getElementById("cc-bill-day").value = "15";
+          document.getElementById("cc-due-day").value = "4";
+          document.getElementById("cc-billed").value = "0";
+          document.getElementById("cc-unbilled").value = "0";
+          document.getElementById("cc-limit").value = "200000";
+          toggleCustomVariantField();
+          renderAll();
+        });
+
+        // Credit Card EMI Form Submit & Cancel
+        document.getElementById("cc-emi-form-cancel").addEventListener("click", () => {
+          document.getElementById("form-cc-emi").classList.add("hidden");
+        });
+
+        document.getElementById("form-cc-emi").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const cardId = document.getElementById("cc-emi-card-id").value;
+          const title = document.getElementById("cc-emi-title").value.trim();
+          const amount = Math.max(1, Number(document.getElementById("cc-emi-amount").value) || 0);
+          const remainingMonths = Math.max(1, Number(document.getElementById("cc-emi-remaining").value) || 1);
+          const card = state.cards.find((c) => c.id === cardId);
+          if (!card || !title || amount <= 0) return;
+
+          if (!Array.isArray(card.cardEmis)) card.cardEmis = [];
+          card.cardEmis.push({
+            id: uid("ccemi"),
+            title,
+            amount,
+            remainingMonths
+          });
+
+          saveState(state, true);
+          e.target.reset();
+          document.getElementById("cc-emi-remaining").value = "6";
+          document.getElementById("form-cc-emi").classList.add("hidden");
+          renderAll();
+          showToast(`Added ${formatINR(amount)}/mo EMI to ${card.variant}`);
+        });
+
+        // Section 3: Add EMI
+        document.getElementById("form-emi").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const name = document.getElementById("emi-name").value.trim();
+          const accountId = document.getElementById("emi-account").value;
+          const amount = Math.max(1, Number(document.getElementById("emi-amount").value) || 0);
+          const debitDay = Math.min(31, Math.max(1, Number(document.getElementById("emi-day").value) || 5));
+          const monthsLeft = Math.max(1, Number(document.getElementById("emi-months").value) || 12);
+          if (!name || amount <= 0) return;
+
+          state.emis.push({
+            id: uid("emi"),
+            name,
+            accountId,
+            amount,
+            debitDay,
+            monthsLeft
+          });
+          saveState(state, true);
+          e.target.reset();
+          document.getElementById("emi-day").value = "5";
+          document.getElementById("emi-months").value = "24";
+          renderAll();
+        });
+
+        // Section 4: Investments (SIP, Equity, Gold)
+        const invTypeSel = document.getElementById("inv-type");
+        invTypeSel.addEventListener("change", () => {
+          const wrap = document.getElementById("inv-gold-grams-wrap");
+          if (invTypeSel.value === "Gold Purchase Fund") {
+            wrap.classList.remove("hidden");
+          } else {
+            wrap.classList.add("hidden");
+          }
+        });
+
+        document.getElementById("gold-rate-input").addEventListener("change", (e) => {
+          state.goldRatePerGram = Math.max(100, Number(e.target.value) || 7800);
+          saveState(state, false);
+          renderInvestments();
+        });
+
+        document.getElementById("form-investment").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const type = document.getElementById("inv-type").value;
+          const name = document.getElementById("inv-name").value.trim();
+          const amount = Math.max(1, Number(document.getElementById("inv-amount").value) || 0);
+          const day = Math.min(31, Math.max(1, Number(document.getElementById("inv-day").value) || 10));
+          const targetGrams = type === "Gold Purchase Fund" ? Math.max(0, Number(document.getElementById("inv-gold-grams").value) || 0) : 0;
+          if (!name || amount <= 0) return;
+
+          state.investments.push({
+            id: uid("inv"),
+            type,
+            name,
+            amount,
+            day,
+            paused: false,
+            targetGrams,
+            savedAmount: type === "Gold Purchase Fund" ? amount : 0
+          });
+          saveState(state, true);
+          e.target.reset();
+          document.getElementById("inv-day").value = "10";
+          document.getElementById("inv-gold-grams-wrap").classList.add("hidden");
+          renderAll();
+        });
+
+        // Section 5: Friends Tabs & Form
+        document.getElementById("tab-btn-lent").addEventListener("click", () => {
+          state.activeFriendTab = "lent";
+          document.getElementById("fr-direction").value = "lent";
+          saveState(state, false);
+          renderFriendRecords();
+        });
+
+        document.getElementById("tab-btn-borrowed").addEventListener("click", () => {
+          state.activeFriendTab = "borrowed";
+          document.getElementById("fr-direction").value = "borrowed";
+          saveState(state, false);
+          renderFriendRecords();
+        });
+
+        document.getElementById("form-friend").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const direction = document.getElementById("fr-direction").value;
+          const name = document.getElementById("fr-name").value.trim();
+          const amount = Math.max(1, Number(document.getElementById("fr-amount").value) || 0);
+          const dueDay = Math.min(31, Math.max(1, Number(document.getElementById("fr-day").value) || 20));
+          const interest = Math.max(0, Number(document.getElementById("fr-interest").value) || 0);
+          if (!name || amount <= 0) return;
+
+          // If lending money from liquid cash, deduct from first account if available
+          if (direction === "lent" && state.accounts.length > 0) {
+            state.accounts[0].balance = Math.max(0, (Number(state.accounts[0].balance) || 0) - amount);
+          }
+
+          state.friendRecords.unshift({
+            id: uid("fr"),
+            direction,
+            name,
+            amount,
+            dueDay,
+            interest,
+            settled: false
+          });
+          state.activeFriendTab = direction;
+          saveState(state, true);
+          e.target.reset();
+          document.getElementById("fr-day").value = "20";
+          document.getElementById("fr-interest").value = "0";
+          renderAll();
+        });
+
+        // Repayment modal controls
+        document.getElementById("repay-modal-close").addEventListener("click", closeRepaymentModal);
+        document.getElementById("repay-modal-cancel").addEventListener("click", closeRepaymentModal);
+        document.getElementById("repay-modal-confirm").addEventListener("click", () => {
+          if (!pendingRepayId) return;
+          const rec = state.friendRecords.find((r) => r.id === pendingRepayId);
+          const repayAmt = Math.max(1, Number(document.getElementById("repay-modal-amount").value) || 0);
+          const accId = document.getElementById("repay-modal-account").value;
+          if (!rec) return;
+
+          const acc = state.accounts.find((a) => a.id === accId);
+          if (acc) {
+            acc.balance = (Number(acc.balance) || 0) + repayAmt;
+          }
+
+          const nextAmt = (Number(rec.amount) || 0) - repayAmt;
+          if (nextAmt <= 0) {
+            rec.amount = 0;
+            rec.settled = true;
+          } else {
+            rec.amount = nextAmt;
+          }
+
+          saveState(state, true);
+          closeRepaymentModal();
+          renderAll();
+        });
+
+        // Delegated click actions across rendered cards
+        document.body.addEventListener("click", (e) => {
+          const btn = e.target.closest("button");
+          if (!btn) return;
+
+          if (btn.hasAttribute("data-save-bal")) {
+            const accId = btn.getAttribute("data-save-bal");
+            const input = document.getElementById(`edit-bal-${accId}`);
+            const acc = state.accounts.find((a) => a.id === accId);
+            if (acc && input) {
+              acc.balance = Math.max(0, Number(input.value) || 0);
+              saveState(state, true);
+              renderAll();
+            }
+          } else if (btn.hasAttribute("data-del-acc")) {
+            const accId = btn.getAttribute("data-del-acc");
+            state.accounts = state.accounts.filter((a) => a.id !== accId);
+            saveState(state, true);
+            renderAll();
+          } else if (btn.hasAttribute("data-add-cc-emi")) {
+            const ccId = btn.getAttribute("data-add-cc-emi");
+            const card = state.cards.find((c) => c.id === ccId);
+            if (card) {
+              const formEl = document.getElementById("form-cc-emi");
+              document.getElementById("cc-emi-card-id").value = card.id;
+              document.getElementById("cc-emi-form-title").textContent = `Add EMI on ${card.bank} — ${card.variant}`;
+              formEl.classList.remove("hidden");
+              formEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+          } else if (btn.hasAttribute("data-step-cc-emi")) {
+            const [ccId, emiItemId] = btn.getAttribute("data-step-cc-emi").split(":");
+            const card = state.cards.find((c) => c.id === ccId);
+            if (card && Array.isArray(card.cardEmis)) {
+              const item = card.cardEmis.find((x) => x.id === emiItemId);
+              if (item) {
+                item.remainingMonths = Math.max(0, (Number(item.remainingMonths) || 0) - 1);
+                if (item.remainingMonths === 0) {
+                  card.cardEmis = card.cardEmis.filter((x) => x.id !== emiItemId);
+                  showToast(`${item.title} completed!`);
+                } else {
+                  showToast(`${item.remainingMonths} payment(s) left on ${item.title}`);
+                }
+                saveState(state, false);
+                renderAll();
+              }
+            }
+          } else if (btn.hasAttribute("data-del-cc-emi")) {
+            const [ccId, emiItemId] = btn.getAttribute("data-del-cc-emi").split(":");
+            const card = state.cards.find((c) => c.id === ccId);
+            if (card && Array.isArray(card.cardEmis)) {
+              card.cardEmis = card.cardEmis.filter((x) => x.id !== emiItemId);
+              saveState(state, true);
+              renderAll();
+            }
+          } else if (btn.hasAttribute("data-pay-cc")) {
+            const ccId = btn.getAttribute("data-pay-cc");
+            const card = state.cards.find((c) => c.id === ccId);
+            if (card) {
+              const cardEmis = Array.isArray(card.cardEmis) ? card.cardEmis : [];
+              const activeEmiSum = cardEmis.reduce((s, item) => s + ((Number(item.remainingMonths) || 0) > 0 ? (Number(item.amount) || 0) : 0), 0);
+              const dueAmt = (Number(card.billedDue) || 0) + activeEmiSum;
+              if (dueAmt > 0) {
+                if (state.accounts.length > 0) {
+                  state.accounts[0].balance = Math.max(0, (Number(state.accounts[0].balance) || 0) - dueAmt);
+                }
+                card.billedDue = 0;
+                // Decrement remaining payments on active card EMIs when paying the monthly bill
+                card.cardEmis = cardEmis
+                  .map((item) => ({ ...item, remainingMonths: Math.max(0, (Number(item.remainingMonths) || 0) - 1) }))
+                  .filter((item) => item.remainingMonths > 0);
+                saveState(state, true);
+                renderAll();
+                showToast(`Paid ${formatINR(dueAmt)} for ${card.variant}`);
+              }
+            }
+          } else if (btn.hasAttribute("data-del-cc")) {
+            const ccId = btn.getAttribute("data-del-cc");
+            state.cards = state.cards.filter((c) => c.id !== ccId);
+            saveState(state, true);
+            renderAll();
+          } else if (btn.hasAttribute("data-del-emi")) {
+            const emiId = btn.getAttribute("data-del-emi");
+            state.emis = state.emis.filter((em) => em.id !== emiId);
+            saveState(state, true);
+            renderAll();
+          } else if (btn.hasAttribute("data-toggle-sip")) {
+            const sipId = btn.getAttribute("data-toggle-sip");
+            const inv = state.investments.find((i) => i.id === sipId);
+            if (inv) {
+              inv.paused = !inv.paused;
+              saveState(state, true);
+              renderAll();
+            }
+          } else if (btn.hasAttribute("data-del-inv")) {
+            const invId = btn.getAttribute("data-del-inv");
+            state.investments = state.investments.filter((i) => i.id !== invId);
+            saveState(state, true);
+            renderAll();
+          } else if (btn.hasAttribute("data-repay-fr")) {
+            openRepaymentModal(btn.getAttribute("data-repay-fr"));
+          } else if (btn.hasAttribute("data-settle-fr")) {
+            const frId = btn.getAttribute("data-settle-fr");
+            const rec = state.friendRecords.find((r) => r.id === frId);
+            if (rec) {
+              rec.settled = true;
+              rec.amount = 0;
+              saveState(state, true);
+              renderAll();
+            }
+          } else if (btn.hasAttribute("data-del-fr")) {
+            const frId = btn.getAttribute("data-del-fr");
+            state.friendRecords = state.friendRecords.filter((r) => r.id !== frId);
+            saveState(state, true);
+            renderAll();
+          }
+        });
+      }
+
+      // =====================================================================
+      // 8. INITIALIZATION
+      // =====================================================================
+      populateBankDropdown();
+      populateCardBanks();
+      bindEvents();
+      document.getElementById("gold-rate-input").value = Number(state.goldRatePerGram) || 7800;
+      const savedLabel = document.getElementById("last-saved-label");
+      if (savedLabel && state.lastSaved) savedLabel.textContent = state.lastSaved;
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
